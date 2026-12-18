@@ -18,7 +18,6 @@ Build vehicles in Blender and run them with one shared BepInEx 5 plugin. Players
 1. Install BepInEx 5 x64 for the Unity Mono version of Apocalypter. Start the game once, then close it.
 2. Open **Releases** on this repository. For the plugin alone, extract `SUKA-0.9.3.zip` into `Apocalypter/BepInEx/plugins`. Each example car ZIP already contains the plugin, so you can also start with either car.
 3. Merge the `Apocars` folders. Keep the newer DLL if versions differ. The shared plugin belongs at `BepInEx/plugins/Apocars/Apocars.dll`. Each car has its own folder, such as `BepInEx/plugins/Apocars/apocars/kiri86/`.
-4. Load a test save. In Apocasetter or the `[Tools]` section of `BepInEx/config/com.apocalypter.apocars.cfg`, set `Spawn` to `kiri86` or `tiara83` while the game is running. Stand somewhere with clear space ahead. The setting clears after use.
 
 Players only need the game, BepInEx and their chosen car packages. Apocasetter is optional. This update keeps the existing plugin GUID and vehicle save IDs. Cars without custom presets still accept stock parts. Existing shared installs need no re-export.
 
