@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import struct
 import zipfile
 
 from package import ROOT, ADDON, DIST
@@ -13,25 +12,6 @@ from package import ROOT, ADDON, DIST
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
-
-
-def verify_car(car):
-    lua = (car / (car.name + ".lua")).read_text(encoding="utf-8")
-    require(f'id = "{car.name}"' in lua and f'model = "{car.name}.glb"' in lua, f"Bad asset ID in {car}")
-    glb = (car / (car.name + ".glb")).read_bytes()
-    magic, version, length, size, kind = struct.unpack_from("<4sIII4s", glb)
-    require((magic, version, length, kind) == (b"glTF", 2, len(glb), b"JSON"), f"Invalid GLB in {car}")
-    doc = json.loads(glb[20:20+size])
-    nodes = {n.get("name") for n in doc["nodes"]}
-    refs = set(re.findall(r'(?:node|exit|view|column) = "([^"]+)"', lua))
-    require(refs <= nodes, f"Missing nodes in {car}: {refs-nodes}")
-    paths = {i["uri"] for i in doc.get("images", []) if "uri" in i and not i["uri"].startswith("data:")}
-    for path in paths:
-        require(path.startswith("textures/") and ".." not in path and (car / path).is_file(),
-                f"Invalid texture {path} in {car}")
-    paths.update((car.name+".lua", car.name+".glb", "Vehicle.txt"))
-    require((car / "Vehicle.txt").is_file(), f"Missing credits for {car.name}")
-    return paths
 
 
 def verify_zip(path, expected):
@@ -55,8 +35,7 @@ def main():
         json.loads(path.read_bytes())
     for name in ("MoonSharp.Interpreter.dll", "MoonSharp.LICENSE.txt"):
         require((runtime / "lib" / name).stat().st_size > 0, "Missing " + name)
-    cars = {car: verify_car(car) for car in (ROOT / "vehicles").glob("*") if car.is_dir()}
-    print(f"SUKA {version}, Blender add-on {extension}, {len(cars)} examples verified")
+    print(f"SUKA {version}, Blender add-on {extension} verified")
     if not args.dist:
         return
     shared = {p.name: p for p in (ADDON / "runtime/Apocars.dll", runtime / "lib/MoonSharp.Interpreter.dll",
@@ -68,9 +47,6 @@ def main():
         for p in ADDON.glob(pattern):
             addon["apocars/"+p.relative_to(ADDON).as_posix()] = p
     files[f"Blender-addon-SUKA-{extension}.zip"] = addon
-    for car, paths in cars.items():
-        assets = {f"Apocars/apocars/{car.name}/{p}": car / p for p in paths}
-        files[f"{car.name}-SUKA-{version}.zip"] = {**base, **assets}
     sums = {}
     for name, entries in files.items():
         path = DIST / name

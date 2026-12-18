@@ -44,7 +44,7 @@ Close the game and back up your saves and plugins. Move the replaced old plugin 
 
 ## Seat sleep interaction
 
-Fitted seats retain the donor's native sleep interaction. For the Kiri and Tiara rear bench fit `duke_seat_rear` and aim just above the cushion. No new export is needed. The game decides when sleep is available. Donors without a sleep trigger keep their original capabilities.
+Fitted seats retain the donor's native sleep interaction. For a rear bench, fit `duke_seat_rear` and aim just above the cushion. No new export is needed. The game decides when sleep is available. Donors without a sleep trigger keep their original capabilities.
 
 For custom geometry, Blender's **Attachment points → Seats → Sleep cushion** can select a cushion mesh or collider in the fitted group. A separate flat collider is best for a one-piece seat. Leaving it blank lets SUKA look for a cushion by name and then for a wide, flat helper or mesh. If it finds no suitable surface it keeps the original zone. The field exports as `sleep_cushion` on that seat. SUKA restores the original interaction box on removal. Enable VerboseLog to see which surface it chose.
 

@@ -64,7 +64,18 @@ with tempfile.TemporaryDirectory() as tmp:
     (path/'Old'/'apocars.standalone').touch()
     (path/'Old'/'apocars'/'extra.dll').touch()
     (path/'Old'/'apocars'/'secret.txt').touch()
-    cars = [path/'Old', base/'vehicles/kiri86', base/'vehicles/tiara83']
+    # Generate independent packs with external textures in the temporary directory.
+    cars = [path/'Old']
+    for name in ('fixture_a', 'fixture_b'):
+        car = path / name
+        s.asset_id = name
+        asset, _ = export.write(ctx, str(car))
+        meta, binary = glbpack._read(asset)
+        (car/'textures').mkdir(exist_ok=True)
+        shutil.copyfile(base/'icon.png', car/'textures/test.png')
+        meta['images'] = [{'uri': 'textures/test.png'}]
+        glbpack._write(asset, meta, binary)
+        cars.append(car)
     assert repack.package(cars,path,False) == (3,1)
     assert repack.package(cars,path,True) == (3,3)
     with zipfile.ZipFile(path/'SUKA-Cars.zip') as z:

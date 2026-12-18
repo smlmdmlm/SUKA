@@ -39,22 +39,6 @@ def package(dll):
         for f in files:
             z.write(f, "apocars/runtime/" + f.name)
         archives.append(Path(z.filename))
-    # Optional example assets have their own ZIPs, never bundled into the plugin.
-    for car in sorted((ROOT / "vehicles").glob("*")):
-        if car.is_symlink() or not car.is_dir() or not (car / (car.name + ".lua")).is_file():
-            continue
-        with zipfile.ZipFile(DIST / f"{car.name}-SUKA-{version}.zip", "w", zipfile.ZIP_DEFLATED) as z:
-            for f in files:
-                z.write(f, "Apocars/" + f.name)
-            for f in sorted(car.rglob("*")):
-                rel = f.relative_to(car)
-                if f.is_symlink() or not f.is_file():
-                    continue
-                if rel.as_posix() in (car.name + ".glb", car.name + ".lua", "Vehicle.txt") or (
-                    rel.parts[0] == "textures" and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".ktx2")):
-                    z.write(f, "Apocars/apocars/" + car.name + "/" + f.relative_to(car).as_posix())
-            archives.append(Path(z.filename))
-
     with (DIST / "SHA256SUMS.txt").open("w", encoding="ascii") as sums:
         for path in archives:
             print(path)

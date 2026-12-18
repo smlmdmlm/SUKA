@@ -16,7 +16,7 @@ Saving after removal can permanently omit the skipped cars. Loose parts may be l
 
 SETTINGS
 Use Apocasetter or BepInEx/config/com.apocalypter.apocars.cfg.
-[Tools] Spawn accepts a vehicle ID such as kiri86 while in a loaded game.
+[Tools] Spawn accepts a vehicle ID while in a loaded game.
 [Tools] DumpVanilla prepares game data for the Blender add-on.
 [General] HotExport checks edits every second and new IDs every five seconds.
 [General] VerboseLog enables additional diagnostics.

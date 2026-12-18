@@ -18,11 +18,11 @@ python scripts/make_release.py "/path/to/Apocalypter"
 python scripts/check.py --dist
 ```
 
-Both entry points compile with the SDK's Roslyn compiler and stage the runtime in the local Blender extension. The four release ZIPs and SHA256SUMS.txt go into dist/. Only upload the files listed in the current manifest plus the manifest itself.
+Both entry points compile with the SDK's Roslyn compiler and stage the runtime in the local Blender extension. The two release ZIPs and SHA256SUMS.txt go into dist/. Only upload the files listed in the current manifest plus the manifest itself.
 
 ## Test
 
-The public workflow needs no proprietary game files. It checks project metadata, Python syntax, example assets and the isolated C# brake, wheel and save-list tests.
+The public workflow needs no proprietary game files. It checks project metadata, Python syntax and the isolated C# brake, wheel and save-list tests.
 
 ```sh
 python scripts/check.py
@@ -42,4 +42,4 @@ See [the save test](SAVE_TEST.md) for private-save regression checks. Run those 
 
 ## Release
 
-Update the runtime version in Plugin.cs and Apocars.csproj, the extension manifest, documentation and example credits. Build from a clean checkout and verify the archive contents. Tag the tested commit, copy the relevant changelog section into the GitHub release and attach the ZIPs and checksums from dist/. GitHub's automatic source archive is for developers. Players install the compiled plugin or a car ZIP.
+Update the runtime version in Plugin.cs and Apocars.csproj, the extension manifest and documentation. Build from a clean checkout and verify the archive contents. Tag the tested commit, copy the relevant changelog section into the GitHub release and attach the ZIPs and checksums from dist/. GitHub's automatic source archive is for developers. Players install the compiled plugin and install cars separately.
