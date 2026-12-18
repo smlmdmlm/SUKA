@@ -1,0 +1,36 @@
+Tiara GT '83 Tuned   |   SUKA 0.9.3   |   Blender 5.3.1 with SUKA 0.11.3
+
+Original model by Daniel Zhabotinsky
+Tiara GT '83 Tuned - Low poly model
+https://sketchfab.com/3d-models/tiara-gt-83-tuned-low-poly-model-59a0eaaa2af144b2956957e7032d0221
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+
+Adapted for Apocalypter. Split the shell, door trim, seating, lights, exhaust and controls into fitted parts. Removed cabin glass, the display engine and parcel shelf. Added an open engine compartment, cargo well, door returns, inner handles, attachment points, light switching materials and collision geometry. Adjusted wheel fit and tailpipe length.
+
+Shared wheel edition. The four wheel points use one linked tire mesh at the source diameter. The gear lever slot uses stock parts. Engine, radiator and optional windshield come from the game. Brake torque is left at the game default.
+
+Install this ZIP into BepInEx/plugins and merge Apocars. Keep the newer DLLs when versions differ. Before upgrading, back up the entire save and move the previous copy of this car outside BepInEx. Install all replacements before loading the save. If a car is unavailable, quit without saving to reinstall it.
+
+To sleep, attach duke_seat_rear to the rear seat point and aim just above the cushion.
+
+Vehicle ID     tiara83
+
+Fit the listed vanilla items to activate these models
+
+exhaust           exhaust_single
+wheelFL           wheel_2
+wheelFR           wheel_2
+wheelRL           wheel_2
+wheelRR           wheel_2
+steer             steeringwheel_1
+seatL             duke_seat_front
+seatR             duke_seat_front
+bench             duke_seat_rear
+doorFL            junker_door_FL
+doorFR            junker_door_FR
+lid               junker_trunk
+hood              duke_hood
+nose              bumper_1
+tail              bumper_2
+lampL             Headlight_3
+lampR             Headlight_3

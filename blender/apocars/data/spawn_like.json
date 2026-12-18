@@ -1,0 +1,85 @@
+{
+"VEHICLE": {
+"Crossbreed": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase"
+],
+"Duke": [
+"CarSpawn_Unique"
+],
+"Halfbreed": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase"
+],
+"Junker": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase"
+],
+"Outrider": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)"
+],
+"PigPen": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)"
+],
+"PipeRat": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase"
+],
+"Poloska": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase",
+"CarSpawn_Unique"
+],
+"Rustallion": [
+"CarSpawn_Unique"
+],
+"Rustcargo": [
+"CarSpawn_All",
+"CarSpawn_All (1)"
+],
+"Rustchief": [
+"CarSpawn_All",
+"CarSpawn_All (1)"
+],
+"Rustliner": [
+"CarSpawn_All",
+"CarSpawn_All (1)"
+],
+"Scrapwagon": [
+"TrailerSpawn_All"
+],
+"TinyTyrant": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)",
+"CarSpawn_StarterBase"
+],
+"Trailer_Big": [
+"TrailerSpawn",
+"TrailerSpawn_All"
+],
+"Trailer_Small": [
+"TrailerSpawn",
+"TrailerSpawn_All"
+],
+"Vulture": [
+"CarSpawn",
+"CarSpawn_All",
+"CarSpawn_All (1)"
+]
+}
+}
