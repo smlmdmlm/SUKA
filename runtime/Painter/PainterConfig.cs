@@ -13,6 +13,7 @@ namespace CarRecolorizator
     {
         internal static ManualLogSource Log;
 
+        internal static ConfigEntry<bool> UniqueRestore;
         internal static ConfigEntry<KeyCode> Hotkey;
         internal static ConfigEntry<bool> CostOn, ShowPartList, SkinsOn, WebOn, ExactAim, OpacityOn, Experimental, ModelsOn, Scanner, ApplyButton, DecorOn, FreezeView;
         internal static ConfigEntry<int> CostAmount;
@@ -51,6 +52,8 @@ namespace CarRecolorizator
 
         internal static void Bind(ConfigFile Config)
         {
+            UniqueRestore = Config.Bind("Painter", "RestoreUniqueModel", true,
+                "After two scans, restore a lone matching model if its ID and position changed. Disable for different saves with unrelated cars of the same model.");
             Hotkey = Config.Bind("Painter", "Hotkey", KeyCode.PageUp,
                 "The key that opens and closes the recolor window. Aim the crosshair at a part of a car first. Change it if another mod uses the same key.");
 

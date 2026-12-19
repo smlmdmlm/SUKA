@@ -21,11 +21,29 @@ def clear(obj):
             _remove(c)
 
 
+def editable(o):
+    return o is not None and o.type == "MESH" and bool(o.get("suka_box"))
+
+
+def use_mesh(sol):
+    """Preserve cheap native boxes until an edit actually changes their shape."""
+    o = sol.obj
+    if not sol.mesh or not editable(o) or sol.inflate or o.modifiers or o.data.shape_keys:
+        return sol.mesh
+    vs = o.data.vertices
+    if len(vs) != 8:
+        return True
+    corners = {tuple(v.co) for v in vs}
+    return len(corners) != 8 or any(len({v[i] for v in corners}) != 2 for i in range(3))
+
+
 def refresh(sol):
     o = sol.obj
     if o is None:
         return
     clear(o)
+    if editable(o) and sol.mesh and not sol.inflate:
+        return  # the editable wire itself follows every vertex change
     if getattr(sol, "split", 0) > 0:
         return            # split into pieces: they're drawn themselves
     if o.type != "MESH" or not o.data.vertices:
@@ -59,7 +77,7 @@ def refresh(sol):
     co.parent = o
     co.matrix_parent_inverse = Matrix.Identity(4)
     co.display_type = "WIRE"
-    co.show_in_front = True
+    co.show_in_front = False
     co.hide_render = True
     co.hide_select = True
     co.color = (0.25, 1.0, 0.35, 1.0)
@@ -80,7 +98,7 @@ def visuals(sol):
     if o is None:
         return []
     out = [c for c in o.children if c.get(ROLE) in ("collision", "hull")]
-    if o.type == "EMPTY":
+    if o.type == "EMPTY" or editable(o):
         out.append(o)
     return out
 

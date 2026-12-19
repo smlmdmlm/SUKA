@@ -53,6 +53,20 @@ Under **Attachment points → Exhaust**, fit the custom pipe and choose the matc
 
 The single and motorcycle donors have one outlet each. The duo has two, the quad has four and the V6 has six. Each marker moves one original emitter, so use a donor with the right number of outlets. Unmarked outlets retain stock placement. Only the position is changed. The game controls direction, timing and appearance. Marker offsets are saved relative to the fitted model in the vehicle Lua. A new plugin alone cannot infer pipe openings in older models.
 
+## Editable collision boxes
+
+Choose **Add box** in the appropriate location.
+
+- For the chassis or a standalone part, use **Collision boxes → Solid**.
+- For a part made with **Make mesh into attachment**, open its row in **Attachment points → Collision**.
+- For a fitted model, open the point and use **Add box** inside the desired model or variant. Each box belongs to that group and moves with it. Leave its `collider_` prefix intact.
+
+The new wire box is selected. Press **Tab** or click **Edit**, then move vertices, edges or faces. Press **Tab** again before exporting. Use **Make editable** on an older SUKA cube empty to convert it in place. Save a copy first. Animated, shared or constrained empties and those with children need a separate new box.
+
+Use simple shapes with thickness. A rectangular box stays a native box. A tapered shape uses convex collision. For open areas such as a window or cargo entrance, add multiple boxes around the opening. One convex shape bridges gaps. On permanent Rustcargo hinges, SUKA 0.9.6 uses the bounds of each helper in hinge space. The wheel controller still handles rolling contact.
+
+The triangle controls in **Attachment points** collapse categories, individual points and removable part settings. Collapsing a row leaves the objects and export unchanged. Fold settings are saved with the project.
+
 ## Create convex collision
 
 Fit the part first. Select its visible mesh or meshes in Object Mode, then choose **Create convex collision from object** in the fitted part panel. Each selected mesh gets a wireframe collider child using its evaluated geometry, including modifiers. Repeat to refresh it after edits. Use Undo to revert. Existing hand-built helpers are retained. The button skips wheels and gear levers.

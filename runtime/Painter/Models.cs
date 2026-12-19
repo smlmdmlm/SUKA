@@ -19,7 +19,7 @@ namespace CarRecolorizator
     ///
     /// The model is fitted to the part it replaces (centred, scaled to the vanilla size) once, then cached; turning and moving
     /// is baked into that mesh. The cost while playing is a few reference comparisons per swapped part per frame (Refresh).
-    internal static class Models
+    internal static partial class Models
     {
         public const string ChildName = "mm_model";
         private const string OurPrefix = "mm ";
@@ -45,6 +45,7 @@ namespace CarRecolorizator
             public MeshRenderer baseMr;
             public MeshFilter baseMf;
             public bool hub, fitted = true;
+            public readonly ManualRadius radius = new ManualRadius();
             public Spec spec;
             public Mesh orig;                   // the game's mesh
             public Mesh current;                // our mesh now on the drawing renderer
@@ -464,6 +465,7 @@ namespace CarRecolorizator
             {
                 var c = p.GetChild(i);
                 if (c == hub) continue;
+                if (c.CompareTag("vehPart")) return true;
                 var f = c.GetComponent<MeshFilter>();
                 if (f != null && f.sharedMesh != null) return true;
             }
@@ -490,6 +492,7 @@ namespace CarRecolorizator
                 {
                     // no wheel on this hinge: the game draws nothing there, and neither do we
                     if (sw == null) return false;
+                    sw.radius.Reset();
                     bool was = sw.fitted;
                     sw.fitted = false; sw.spec = sp;
                     if (!mr.forceRenderingOff) mr.forceRenderingOff = true;
@@ -533,6 +536,9 @@ namespace CarRecolorizator
 
             if (hub)
             {
+                if (old == null || !IsOurs(cur))
+                    r.GetComponentInParent<Apocars.FittedModel>()?.Restore();
+                sw.radius.Sync(r, fit);
                 if (mf.sharedMesh != fit) { mf.sharedMesh = fit; changed = true; }
                 if (!SameMats(mr.sharedMaterials, l.mats)) { mr.sharedMaterials = l.mats; changed = true; }
             }
@@ -590,6 +596,7 @@ namespace CarRecolorizator
             Swapped sw;
             if (!Tracked.TryGetValue(id, out sw)) return false;
             Tracked.Remove(id);
+            sw.radius.Reset();
             var worn = sw.current;
             var mr = r as MeshRenderer;
             if (mr != null) mr.forceRenderingOff = false;
@@ -611,7 +618,7 @@ namespace CarRecolorizator
             foreach (var sw in Tracked.Values.ToArray())
                 if (sw.baseR != null) Restore(sw.baseR);
             foreach (var id in Tracked.Where(p => p.Value.baseR == null).Select(p => p.Key).ToArray())
-                Tracked.Remove(id);
+                { Tracked[id].radius.Reset(); Tracked.Remove(id); }
             Changed.Clear();
         }
 
@@ -638,8 +645,9 @@ namespace CarRecolorizator
             foreach (var kv in Tracked)
             {
                 var sw = kv.Value;
-                if (sw.baseR == null) { gone.Add(kv.Key); continue; }
+                if (sw.baseR == null) { sw.radius.Reset(); gone.Add(kv.Key); continue; }
                 if (Bad(sw)) work.Add(sw);
+                else if (sw.hub && sw.fitted && sw.current != null) sw.radius.Sync(sw.baseR, sw.current);
             }
             foreach (var id in gone) Tracked.Remove(id);
             if (work.Count == 0) return false;

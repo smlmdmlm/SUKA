@@ -30,14 +30,16 @@ namespace Apocars
     // load, and can write the next donor's size before the old wheel detaches.
     internal struct WheelRadiusState
     {
-        private float original;
+        private float original, previousTarget;
         private bool applied;
 
         internal bool Apply(float current, float target)
         {
             if (!(target >= 0.01f && target <= 10f && current > 0 && current < float.PositiveInfinity)
                 || Math.Abs(current - target) < 0.00001f) return false;
-            original = current;
+            // A slider can change the target repeatedly before removal.
+            if (!applied || Math.Abs(current - previousTarget) >= 0.00001f) original = current;
+            previousTarget = target;
             applied = true;
             return true;
         }

@@ -63,7 +63,7 @@ class APOCARS_OT_mesh_to_part(bpy.types.Operator):
         o = _the_mesh(context.active_object)
         s = S(context)
         return (o is not None and o.type == "MESH" and o != s.body and s.root is not None and s.mode == "VEHICLE"
-                and o.get(ROLE) not in ("mount", "preview", "hull", "collision", "partmesh"))
+                and not o.get("suka_box") and o.get(ROLE) not in ("mount", "preview", "hull", "collision", "partmesh"))
 
     def execute(self, context):
         s = S(context)
@@ -127,25 +127,18 @@ class APOCARS_OT_part_box(bpy.types.Operator):
         mesh = slot.part_mesh
         if mesh is None:
             return {"CANCELLED"}
+        if self.which == "solid":
+            return bpy.ops.apocars.collider_box(slot=self.index)
         root = ensure_root(context)
         pts, centre = box_in_root(mesh, root)
-        lo = Vector(min(p[k] for p in pts) for k in range(3))
-        hi = Vector(max(p[k] for p in pts) for k in range(3))
-        size = hi - lo
-        name = unique(f"{'C' if self.which == 'solid' else 'B'}_{mesh.name}_{'solid' if self.which == 'solid' else 'physlock'}")
-        e = new_empty(context, name, "box", centre if self.which == "solid" else centre + Vector((0, 0, size.z * 0.25)),
-                      "CUBE", scale=Vector((max(size.x, 0.02), max(size.y, 0.02), max(size.z * (1 if self.which == "solid" else 0.5), 0.02))) / 2)
+        size = Vector(max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3))
+        e = new_empty(context, unique(f"B_{mesh.name}_physlock"), "box", centre + Vector((0, 0, size.z * 0.25)),
+                      "CUBE", scale=Vector((max(size.x, 0.02), max(size.y, 0.02), max(size.z * 0.5, 0.02))) / 2)
         context.view_layer.update()
-        parent_keep(e, mesh)          # moves with the part
-        if self.which == "solid":
-            sol = slot.part_solids.add()
-            sol.obj = e
-            sol.hidden = True
-            sol.show = slot.show_colliders
-        else:
-            b = slot.part_locks.add()
-            b.obj = e
-            b.show = slot.show_colliders
+        parent_keep(e, mesh)
+        b = slot.part_locks.add()
+        b.obj = e
+        b.show = slot.show_colliders
         context.view_layer.objects.active = e
         return {"FINISHED"}
 
@@ -189,7 +182,8 @@ def part_boxes(slot, mesh):
                 entries.append({"kind": "solid", "node": h.name, "mesh": True, "inflate": 0.0, "hidden": True})
                 objs.append(h)
         elif o.type == "MESH":
-            entries.append({"kind": "solid", "node": o.name, "mesh": sol.mesh or None, "inflate": sol.inflate if sol.mesh else None,
+            convex = shapes.use_mesh(sol)
+            entries.append({"kind": "solid", "node": o.name, "mesh": convex or None, "inflate": sol.inflate if convex else None,
                             "hidden": o != mesh})
             objs.append(o)
         else:

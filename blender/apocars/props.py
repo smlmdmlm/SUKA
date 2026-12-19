@@ -215,6 +215,8 @@ class ApocarsVariant(bpy.types.PropertyGroup):
 
 
 class ApocarsSlot(bpy.types.PropertyGroup):
+    point_open: BoolProperty(name="Show point settings", default=True)
+    part_open: BoolProperty(name="Show part settings", default=True)
     donors: CollectionProperty(type=ApocarsDonor)
     variants: CollectionProperty(type=ApocarsVariant)
     kind: StringProperty()
@@ -442,6 +444,9 @@ for _k, _v in lift_props("susp_lift_", True).items():
 for _k, _v in {**diff_props("diff_axle", "OPEN", "axle differential (between the two wheels of a powered axle)"),
                **diff_props("diff_center", "LOCKED", "centre differential (between powered axles)")}.items():
     ApocarsSettings.__annotations__[_k] = _v
+
+for _kind, _title in game.KINDS:
+    ApocarsSettings.__annotations__["open_" + _kind] = BoolProperty(name="Show " + _title, default=False)
 
 # an attachment made from a mesh has colliders and a physics lock of its own
 ApocarsSlot.__annotations__["part_solids"] = CollectionProperty(type=ApocarsSolid)

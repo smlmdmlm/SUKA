@@ -71,9 +71,42 @@ class PainterRegression
             Check(Save(records) && File.ReadAllText(path) == data.Replace("es3:271", "es3:272"),
                   "paint, skin, model size, pose and decoration round trip");
             Check(File.ReadAllText(path + ".bak") == data, "paint backup");
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            string stanceOnly = "CarPaint\t1\ncar\tes3:271\tcarrier\t0\t1\t2\nstance\t-7.5\t45\t20\t5\t-6\n";
+            File.WriteAllText(path, stanceOnly);
+            Check(Save(Load()) && File.ReadAllText(path) == stanceOnly, "stance-only vehicle round trip");
+            var split = stanceOnly.TrimEnd() + "\t5\t-10\t-5\t2\t3\n";
+            File.WriteAllText(path, split);
+            Check(Save(Load()) && File.ReadAllText(path) == split, "independent front and rear stance round trip");
+            string poses = "alias\tes3:101\nstance\t-5\t30\t12\t4\t-3\n";
+            for (int i=0; i<10; i++) poses += $"pose\t@hinge_exhaust#0\texhausts/model{i}.glb\t1.2\t0\t90\t0\t{i}\t0\t0\t1\n";
+            data = data.Replace("decor\t", poses + "decor\t");
             var bad = data + "col\tbad\n";
             File.WriteAllText(path, bad);
-            Check(!Save(Load()) && File.ReadAllText(path) == bad, "damaged paint file is not overwritten");
+            var recovered = Load();
+            var carKey = recovered[0].GetType().GetField("key");
+            carKey.SetValue(recovered[0], "es3:800");
+            Check(Save(recovered) && File.ReadAllText(path) == bad, "damaged paint file is not overwritten");
+            var again = Load();
+            Check(again.Count == 1 && (string)carKey.GetValue(again[0]) == "es3:800", "recovery file survives restart");
+            Check(File.ReadAllText(Path.Combine(temp.FullName, "CarRecolorizator.recovered.txt")) ==
+                data.Replace("es3:271", "es3:800"), "preserve valid paint, decoration and GLB pose");
+            object bank = again[0].GetType().GetField("poses", privateInstance).GetValue(again[0]);
+            var type = bank.GetType();
+            var pack = (string)type.GetMethod("Export",privateInstance).Invoke(bank,new object[]{temp.FullName, "carrier"});
+            Check(!File.ReadAllText(Path.Combine(temp.FullName,pack)).Contains("es3:"),"export has no save IDs");
+            var copy = Activator.CreateInstance(type);
+            void Read(string car) => type.GetMethod("ReadPacks",privateInstance).Invoke(copy,new object[]{temp.FullName,car});
+            Read("other");
+            Check((int)type.GetProperty("Count",privateInstance).GetValue(copy)==0,"other cars excluded");
+            Read("carrier");
+            for (int i=0; i<10; i++)
+            {
+                object[] pick={"@hinge_exhaust#0",$"exhausts/model{i}.glb",null};
+                if (!(bool)type.GetMethod("Lookup",privateInstance).Invoke(copy,pick) ||
+                    (float)pick[2].GetType().GetField("px").GetValue(pick[2]) != i) throw new Exception("preset mismatch");
+            }
+            Check((int)type.GetProperty("Count",privateInstance).GetValue(copy)==10,"ten exported exhaust placements reloaded");
         }
         finally { temp.Delete(true); }
     }

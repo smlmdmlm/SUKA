@@ -451,6 +451,7 @@ namespace Apocars
             var s = host.localScale;
             if (Mathf.Abs(s.x * s.y * s.z) < 1e-8f) return;
             var inv = new Vector3(1f / s.x, 1f / s.y, 1f / s.z);
+            if (wheel) inv *= CarRecolorizator.StanceWheel.ScaleFor(host);
             // The authored frame follows the pivot even if a game FSM or HingeSlot
             // moves the donor. Keep the donor itself intact for interaction and saving.
             var offset = wheel ? Vector3.zero : selected.authoredPose ? host.InverseTransformPoint(transform.position)
@@ -474,10 +475,10 @@ namespace Apocars
 
         private void SyncWheel()
         {
-            if (controller != null && radiusState.Apply(controller.Radius, selected.wheelRadius))
+            if (controller != null && radiusState.Apply(CarRecolorizator.StanceWheel.Read(controller), selected.wheelRadius))
             {
                 // NWH's setter rebuilds both contact meshes and updates inertia.
-                controller.Radius = selected.wheelRadius;
+                CarRecolorizator.StanceWheel.Write(controller, selected.wheelRadius);
                 if (Plugin.VerboseLog.Value)
                     Plugin.Log.LogInfo($"{name}: fitted {donor} radius {controller.Radius:F4} m");
             }
@@ -487,9 +488,9 @@ namespace Apocars
         {
             if (controller != null)
             {
-                float current = controller.Radius;
+                float current = CarRecolorizator.StanceWheel.Read(controller);
                 float restored = radiusState.Restore(current, selected.wheelRadius);
-                if (restored != current) controller.Radius = restored;
+                if (restored != current) CarRecolorizator.StanceWheel.Write(controller, restored);
             }
             controller = null;
             radiusState = default;

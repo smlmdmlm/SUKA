@@ -16,6 +16,14 @@ def problems(context):
     """What would keep the asset from working, and what's only worth knowing (errors, warnings)."""
     s = S(context)
     errors, warnings = [], []
+    if context.mode == 'EDIT_MESH':
+        errors.append("Press Tab to finish mesh edits before exporting")
+    from . import shapes
+    for items in [s.solids, *(x.part_solids for x in s.slots)]:
+        for sol in items:
+            o = sol.obj
+            if shapes.editable(o) and (len(o.data.polygons) < 4 or min(o.dimensions) < 0.00001):
+                errors.append(f"{o.name}: collision boxes need faces and thickness")
     if not re.fullmatch(r"[A-Za-z0-9_]+", s.asset_id or ""):
         errors.append("ID: letters, digits and _ only")
     if (s.asset_id or "").lower() == "lib":
@@ -226,6 +234,7 @@ def fit_entry(context, slot, model, boxes):
 
 
 def spec(context, model):
+    from . import shapes
     s = S(context)
     lines = [f"-- {s.display_name}: written by the SUKA Blender add-on (edit in Blender: this file is rewritten on export)",
              "return {"]
@@ -312,7 +321,7 @@ def spec(context, model):
                 boxes.append({"kind": "collision_source", "node": sol.obj.name})
             continue
         e = {"kind": "solid", "node": sol.obj.name}
-        if sol.mesh and sol.obj.type == "MESH":
+        if sol.obj.type == "MESH" and shapes.use_mesh(sol):
             e["mesh"], e["inflate"] = True, sol.inflate
         e["hidden"] = sol.hidden and sol.obj.type == "MESH"
         boxes.append(e)

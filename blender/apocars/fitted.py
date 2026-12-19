@@ -2,7 +2,7 @@
 import math
 import bpy
 from bpy.props import BoolProperty, IntProperty
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from . import game
 from .ops import ROLE, S, game_dir, parent_keep
@@ -247,6 +247,51 @@ class APOCARS_OT_fit_solo(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class APOCARS_OT_fit_box(bpy.types.Operator):
+    bl_idname = "apocars.fit_box"
+    bl_label = "Add box"
+    bl_description = "Add a wire box around this fitted model. Press Tab to shape it in Edit Mode"
+    bl_options = {'REGISTER', 'UNDO'}
+    index: IntProperty(options={'SKIP_SAVE'})
+    variant: IntProperty(default=-1, options={'SKIP_SAVE'})
+    remove: bpy.props.StringProperty(options={'SKIP_SAVE'})
+
+    def execute(self, context):
+        from .ops import box_mesh, focus_box, unique
+        if context.mode != 'OBJECT':
+            self.report({'WARNING'}, "Finish the current edit with Tab first")
+            return {'CANCELLED'}
+        slot = S(context).slots[self.index]
+        model = model_at(slot, self.variant)
+        root = model.fitted_root
+        if not root:
+            return {'CANCELLED'}
+        if self.remove:
+            o = bpy.data.objects.get(self.remove)
+            if not o or o.parent != root or not o.get("suka_box") or not helper(o) or o.children:
+                return {'CANCELLED'}
+            from .ops import remove_tree
+            remove_tree(o)
+            return {'FINISHED'}
+        context.view_layer.update()
+        inv = root.matrix_world.inverted_safe()
+        points = []
+        for obj in nodes(model):
+            if obj.type != 'MESH' or helper(obj) or not obj.data.vertices:
+                continue
+            local = inv @ obj.matrix_world
+            points.extend(local @ Vector(c) for c in obj.bound_box)
+        if not points:
+            self.report({'WARNING'}, "This group has no visible mesh to fit")
+            return {'CANCELLED'}
+        lo = Vector(min(p[i] for p in points) for i in range(3))
+        hi = Vector(max(p[i] for p in points) for i in range(3))
+        o = box_mesh(context, unique("collider_box_" + slot.kind), (lo + hi) / 2, (hi - lo) / 2, root)
+        del o[ROLE]  # stays part of the fitted group through unbind and re-fit
+        focus_box(context, o)
+        return {'FINISHED'}
+
+
 class APOCARS_OT_fit_collision(bpy.types.Operator):
     bl_idname = "apocars.fit_collision"
     bl_label = "Toggle collision helpers"
@@ -260,13 +305,16 @@ class APOCARS_OT_fit_collision(bpy.types.Operator):
         for o in context.selected_objects:
             if o in group and o.type == 'MESH':
                 if helper(o):
+                    if o.get("suka_box"):
+                        self.report({'WARNING'}, "Use the trash button to remove a generated collision box")
+                        continue
                     o.name = o.name[9:] or "Mesh"
                     o.display_type = o.get("_apo_display", 'TEXTURED')
                     o.show_in_front = bool(o.get("_apo_front", False))
                 else:
                     o["_apo_display"], o["_apo_front"] = o.display_type, o.show_in_front
                     o.name = "collider_" + o.name
-                    o.display_type, o.show_in_front = 'WIRE', True
+                    o.display_type, o.show_in_front = 'WIRE', False
         return {'FINISHED'}
 
 
@@ -423,6 +471,18 @@ def draw_model(b, slot, model, index, variant, children):
     if slot.preview and not slot.fixed and not any_bumper(model) and not slot.variants:
         if slot.preview != model.donor and not any(slot.preview == d.donor for d in model.donors):
             b.label(text="Testing a different part", icon='INFO')
+    op = b.operator("apocars.fit_box", text="Add box", icon='MESH_CUBE')
+    op.index, op.variant = index, variant
+    for o in nodes(model, children):
+        if not o.get("suka_box") or not helper(o):
+            continue
+        row = b.row(align=True)
+        row.operator("apocars.select", text=o.name, icon='MESH_CUBE').name = o.name
+        row.operator("apocars.edit_box", text="Edit", icon='EDITMODE_HLT').name = o.name
+        op = row.operator("apocars.fit_box", text="", icon='TRASH')
+        op.index, op.variant, op.remove = index, variant, o.name
+    if slot.fixed:
+        b.label(text="Permanent hinges use box bounds", icon='INFO')
     if slot.kind == 'wheel':
         b.prop(model, 'wheel_size')
         b.prop(model, 'wheel_flip')
@@ -438,7 +498,7 @@ def draw_model(b, slot, model, index, variant, children):
     b.label(text=f"{count} collision helpers" if count else ("Uses automatic collision" if slot.fixed else "Uses vanilla collision"))
 
 
-classes = (APOCARS_OT_link_wheels, APOCARS_OT_fit_model, APOCARS_OT_fit_collision,
+classes = (APOCARS_OT_fit_box, APOCARS_OT_link_wheels, APOCARS_OT_fit_model, APOCARS_OT_fit_collision,
            APOCARS_OT_fit_donor, APOCARS_OT_fit_solo)
 
 

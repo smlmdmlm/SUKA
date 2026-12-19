@@ -1,4 +1,4 @@
-SUKA 0.9.6 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
+SUKA 0.9.9 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
 
 INSTALL
 SUKA replaces the shared Apocars plugin. Overwrite Apocars.dll in place.
@@ -21,6 +21,28 @@ Set EnableGlbEditor to true with the game closed to enable manual GLB swaps
 and decoration editing. Off hides stored models and keeps their settings.
 Paint and car pack models work either way. Reapply old preferences here.
 
+PAINTER RECOVERY
+If unreadable lines are found SUKA leaves the original alone and saves valid
+records and new changes in BepInEx/config/CarRecolorizator.recovered.txt.
+This file takes priority once created. Back it up alongside the original.
+The painter uses current and previous Easy Save IDs, then nearby same-model
+cars. After two scans a single record may match the only car of that model.
+Set RestoreUniqueModel = false in [Painter] if using independent save slots
+with unrelated cars of the same model. Wait a few seconds after loading.
+
+PLACEMENTS
+With EnableGlbEditor on, pick a GLB, position it and Apply changes (or pay)
+before switching. Each car remembers each model per part. Remove model keeps
+this history. Resetting the entire car with editing on clears it.
+Use Export saved placements for this car in the model page. Share the
+.sukaposes file in the carmodels root with the GLBs in their original
+relative folders. The player selects a GLB on the same car and part to
+use the placement. Personal placements win. Reopen the painter after copying.
+All wheels start selected. Use Aimed wheel only or individual checkboxes.
+Manual wheels start at GLB size. Size changes the rolling radius on supported
+NWH hubs. Offsets do not move suspension, and width and grip stay with the
+game. Use a copy of the save to verify sizing and removal before wider use.
+
 SAVES
 Back up your saves before changing mods. Keep the shared plugin installed.
 Unavailable Apocars vehicles are skipped when the cached car list loads.
@@ -35,7 +57,7 @@ Use Apocasetter or BepInEx/config/com.apocalypter.apocars.cfg.
 [General] VerboseLog enables additional diagnostics.
 Check BepInEx/LogOutput.log and BepInEx/Apocars-<id>.txt for details.
 
-Authors can use Blender add-on 0.11.6 to export new vehicles and convert older
+Authors can use Blender add-on 0.11.11 to export new vehicles and convert older
 packages. Stock parts activate matching fitted models automatically.
 Existing shared vehicle packages do not need to be re-exported.
 Keep published vehicle and part IDs stable. Repackage old mods includes linked
@@ -50,7 +72,7 @@ and choose its items. Repeat for other models. Exact assignments win.
 For example, assign bumper_1 to chrome, bumper_2 to rally and bumper_3 to
 a guard. Add bumper_4 to chrome to make two items use that model.
 
-TESTING 0.9.6
+TESTING 0.9.9
 Test both front and rear bumpers on a backup save. With Any vanilla bumper
 enabled, attach bumper_1 and bumper_2 in turn. Aim at each new bumper, remove
 it and refit it. Repeat with an explicit donor list after hot export. Look for

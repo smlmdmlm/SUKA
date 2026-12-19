@@ -57,6 +57,10 @@ public static class TuningTests
         Check(state.Apply(.3f,.286f));
         Check(state.Apply(.31f,.286f));
         Check(state.Restore(.286f,.286f) == .31f);
+        Check(state.Apply(.33f,.4f));
+        Check(state.Apply(.4f,.55f));
+        Check(state.Apply(.55f,.46f));
+        Check(state.Restore(.46f,.46f) == .33f);
         Console.WriteLine("Brake and wheel state tests passed");
     }
 }

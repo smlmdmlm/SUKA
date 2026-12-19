@@ -4,7 +4,7 @@
 # And the game-material picker in the material properties.
 import bpy
 
-from . import export, fitted, game
+from . import export, fitted, game, shapes
 from .ops import S, child_index, game_dir
 
 SPACE = dict(bl_space_type="VIEW_3D", bl_region_type="UI", bl_category="SUKA")
@@ -13,6 +13,18 @@ SPACE = dict(bl_space_type="VIEW_3D", bl_region_type="UI", bl_category="SUKA")
 def set_up(context):
     s = S(context)
     return s.root is not None
+
+
+def disclosure(row, settings, prop):
+    opened = getattr(settings, prop)
+    row.prop(settings, prop, text="", emboss=False, icon="TRIA_DOWN" if opened else "TRIA_RIGHT")
+    return opened
+
+
+def edit_button(row, o):
+    if shapes.editable(o) or (o and o.type == "EMPTY" and o.get("apocars") == "box"):
+        row.operator("apocars.edit_box", text="Edit" if o.type == "MESH" else "Make editable",
+                     icon="EDITMODE_HLT").name = o.name
 
 
 def rows_by_kind(items):
@@ -165,12 +177,20 @@ class APOCARS_PT_attach(Step):
             if x.part_mesh is not None:
                 draw_mesh_part(self.layout.box().column(align=True), context, i, x)
         slots = rows_by_kind(S(context).slots)
-        children = child_index() if any(x.fitted_root for x in S(context).slots) else None
+        children = None
         for kind, title in game.KINDS:
             rows = slots.get(kind, ())
             col = self.layout.box().column(align=True)
             r = col.row(align=True)
+            opened = disclosure(r, S(context), "open_" + kind)
             r.operator("apocars.info", text=title, emboss=False, icon=done_icon(any(x.obj for _, x in rows))).what = kind
+            if not opened:
+                n = sum(1 for _, x in rows if x.obj)
+                if n:
+                    r.label(text=str(n))
+                continue
+            if children is None and any(x.fitted_root and x.point_open for _, x in rows):
+                children = child_index()
             r.operator("apocars.slot_more", text="Add more", icon="ADD").kind = kind
             draw_kind(col, kind, rows, children)
         if not game.index(game_dir(context)):
@@ -182,7 +202,10 @@ def draw_mesh_part(col, context, i, x):
     from .colliders import RUNNING
     title = dict(game.KINDS).get(x.kind, x.kind)
     r = col.row(align=True)
+    opened = disclosure(r, x, "part_open")
     r.label(text=f"{title}: {x.part_mesh.name}", icon="MOD_BUILD")
+    if not opened:
+        return
     r.prop(x, "show_colliders", text="", icon="HIDE_OFF" if x.show_colliders else "HIDE_ON")
     r.operator("apocars.select", text="", icon="RESTRICT_SELECT_OFF").name = x.part_mesh.name
     if x.obj is not None:
@@ -205,10 +228,12 @@ def draw_mesh_part(col, context, i, x):
     sub = col.box().column(align=True)
     r = sub.row(align=True)
     r.label(text="Collision", icon="MESH_CUBE")
+    r.operator("apocars.collider_box", text="Add box", icon="MESH_CUBE").slot = i
     adding_row(r, sub, S(context), i)
     for j, sol in enumerate(x.part_solids):
         r = sub.row(align=True)
         r.prop(sol, "obj", text="")
+        edit_button(r, sol.obj)
         r.prop(sol, "show", text="", icon="HIDE_OFF" if sol.show else "HIDE_ON")
         op = r.operator("apocars.part_box_delete", text="", icon="TRASH")
         op.index, op.which, op.sub = i, "solid", j
@@ -217,7 +242,7 @@ def draw_mesh_part(col, context, i, x):
             if sol.split > 0:
                 r.label(text=f"{sol.split} pieces" + (f", +{sol.split_inflate * 100:.1f} cm" if sol.split_inflate > 0 else ""), icon="MOD_EXPLODE")
             else:
-                r.label(text="Whole mesh (its convex shape)")
+                r.label(text="Convex shape" if shapes.use_mesh(sol) else "Box")
             rr = r.row(align=True)
             rr.enabled = RUNNING["name"] is None
             op = rr.operator("apocars.solid_split", text="Split again" if sol.split > 0 else "Split",
@@ -289,6 +314,9 @@ def draw_kind(col, kind, rows, children):
         op.index, op.kind = -1, kind
     for i, x in rows:
         r = col.row(align=True)
+        if x.obj and not disclosure(r, x, "point_open"):
+            r.label(text=x.label.capitalize() if x.label else x.obj.name)
+            continue
         r.prop(x, "obj", text=(x.label or "").capitalize())
         if kind == "wheel":
             r.prop(x, "power", text="", icon="AUTO")
@@ -395,6 +423,7 @@ def draw_solid(col, context):
         box = col.box().column(align=True)
         r = box.row(align=True)
         r.prop(x, "obj", text="")
+        edit_button(r, x.obj)
         r.prop(x, "show", text="", icon="HIDE_OFF" if x.show else "HIDE_ON")
         r.operator("apocars.solid_delete", text="", icon="TRASH").index = i
         if x.obj is None or x.obj.type != "MESH":
@@ -404,7 +433,10 @@ def draw_solid(col, context):
         if x.split > 0:
             r.label(text=f"{x.split} pieces", icon="MOD_EXPLODE")
         else:
-            r.prop(x, "mesh", text="Whole mesh", toggle=True)
+            if shapes.editable(x.obj) and x.mesh:
+                r.label(text="Convex shape" if shapes.use_mesh(x) else "Box")
+            else:
+                r.prop(x, "mesh", text="Whole mesh", toggle=True)
             if x.mesh:
                 r.prop(x, "inflate", text="")
         sub = r.row(align=True)
@@ -418,17 +450,15 @@ def draw_solid(col, context):
 
 
 def adding_row(header, col, s, slot):
-    """Add collider, and while adding: the mesh to make it from (with the eyedropper), or Create Box."""
+    """Existing mesh picker, next to the direct Add box action."""
     adding = s.collider_for == slot
-    op = header.operator("apocars.collider_add", text="Add collider", icon="CANCEL" if adding else "ADD", depress=adding)
+    op = header.operator("apocars.collider_add", text="From mesh", icon="CANCEL" if adding else "EYEDROPPER", depress=adding)
     op.slot = slot
     if not adding:
         return
     box = col.box().column(align=True)
     r = box.row(align=True)
     r.prop(s, "collider_pick", text="From mesh")
-    r = box.row(align=True)
-    r.operator("apocars.collider_box", text="Create Box", icon="MESH_CUBE").slot = slot
 
 
 # ------------------------------------------------------------------ 6. properties

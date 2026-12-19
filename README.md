@@ -11,9 +11,15 @@
 
 Build vehicles and parts in Blender and run them with one shared BepInEx 5 plugin. Players find and fit ordinary game parts. On a car with a matching preset, the part takes on the model, placement and collision its author chose in Blender. Remove it and the original item returns.
 
-**Runtime 0.9.6** · **Blender extension 0.11.6** · [Release notes](CHANGELOG.md) · [Authoring guide](FITTED_MODELS.md) · [Build and test](CONTRIBUTING.md)
+**Runtime 0.9.9** · **Blender extension 0.11.11** · [Release notes](CHANGELOG.md) · [Authoring guide](FITTED_MODELS.md) · [Build and test](CONTRIBUTING.md)
 
-**Upgrading from 0.9.4 for missing fitted models?** Start with the shared runtime update and restart the game. Existing Blender-authored fitted groups need no edits. Blender 0.11.6 includes the same runtime for new packages. See [checking fitted GLBs](SAVE_TEST.md#checking-fitted-glbs-after-a-094-upgrade).
+**Fine tuning** — Type a number next to a slider to centre it on that value. Drag to adjust around it, or type another value to centre again. Physical limits and colour bounds still apply.
+
+**Stance** opens from the painter (Page Up by default), even with model editing disabled. Select Front wheels, Rear wheels or both. An asterisk marks differing values when both are selected. Only edited rows are synchronized. Reset applies to the selected axles. Older single-stance records load on both axles. Height moves the suspension mounts from −15 to +25 cm. Stiffness scales spring force from 40% to 250%. Wheel size scales both the model and rolling radius from 70% to 150%. X moves each side from −10 to +30 cm, so +5 cm adds 10 cm of track. Camber adds up to ±15° to the original tilt, subject to the controller limit of ±16°. Try small changes while parked. Large changes can cause clipping or unstable handling. Back up the painter file before downgrading, since older releases cannot read split settings. Use the usual Apply or payment button if enabled.
+
+**Blender 0.11.11** includes editable wire boxes for the chassis, fitted variants and removable parts. Use the triangles in **Attachment points** to expand individual groups and points. See [editing boxes](FITTED_MODELS.md#editable-collision-boxes). Use runtime 0.9.9 for painter recovery and manual wheel sizing.
+
+**Upgrading from 0.9.4 for missing fitted models?** Start with the shared runtime update and restart the game. Existing Blender-authored fitted groups need no edits. Blender 0.11.11 includes the same runtime for new packages. See [checking fitted GLBs](SAVE_TEST.md#checking-fitted-glbs-after-a-094-upgrade).
 
 **Testing the bumper fix from 0.9.5?** Update the runtime with the game closed. Confirm that an existing manually assigned bumper can be removed. To test the wildcard, enable **Any vanilla bumper** on the first fitted group and export once if your last export used an explicit list.
 
@@ -30,7 +36,7 @@ Build vehicles and parts in Blender and run them with one shared BepInEx 5 plugi
 **Upgrading from Apocars?** Close the game and overwrite the old shared DLL with the one in the SUKA ZIP. Keep `BepInEx/plugins/Apocars/apocars/<id>/` exactly as it is. SUKA intentionally uses the same `Apocars.dll` filename, plugin GUID, config path and Blender extension ID. Use one runtime and one extension at a time.
 
 1. Install BepInEx 5 x64 for the Unity Mono version of Apocalypter. Start the game once, then close it.
-2. If you have the full release bundle, unpack it first. Move the standalone `CarRecolorizator.dll` outside BepInEx. Extract `SUKA-0.9.6.zip` into `Apocalypter/BepInEx/plugins`. Install vehicle packs separately.
+2. If you have the full release bundle, unpack it first. Move the standalone `CarRecolorizator.dll` outside BepInEx. Extract `SUKA-0.9.9.zip` into `Apocalypter/BepInEx/plugins`. Install vehicle packs separately.
 3. Merge the `Apocars` folders. Keep the newer DLL if versions differ. The shared plugin belongs at `BepInEx/plugins/Apocars/Apocars.dll`. Each car has its own folder, such as `BepInEx/plugins/Apocars/apocars/<id>/`.
 4. Load a test save. In Apocasetter or the `[Tools]` section of `BepInEx/config/com.apocalypter.apocars.cfg`, set `Spawn` to the ID of an installed vehicle or part while the game is running. Stand somewhere with clear space ahead. The setting clears after use.
 
@@ -50,6 +56,14 @@ EnableGlbEditor = false
 
 With the game closed, set `EnableGlbEditor = true` to allow manual GLB replacements and decoration editing. Switching it off hides saved manual models and decorations while retaining their settings. Painting, vehicle packs and [author-defined models](FITTED_MODELS.md#multiple-models-on-one-mount) work in either mode.
 
+### Placement packs and recovery
+
+Set `EnableGlbEditor = true`. Choose a GLB, position it, and apply or pay before switching. Each car remembers the size, rotation, offset and size mode for each part path and GLB path. Use **Export saved placements for this car** on the model page to write a `.sukaposes` file in the root of `carmodels`. Share that file alongside the model subfolders. Reopen the painter and select the matching GLB on the same vehicle model and part. A personal placement wins over a pack. Removing one model keeps its settings. A whole-car reset with editing enabled clears the personal placements.
+
+The wheel editor starts with all hubs selected. Use **Aimed wheel only**, **All wheels** or individual toggles. New manual wheel models use GLB size by default. The wheel controller radius follows the scaled mesh diameter in the hub's Y/Z plane. Grip, width and suspension location stay unchanged.
+
+If the original paint file has unreadable lines, SUKA preserves it and uses `CarRecolorizator.recovered.txt` in the same folder for subsequent saves. Back up both. Restoration tries current and previous Easy Save IDs, then nearby matches. With `[Painter] RestoreUniqueModel = true` (default), a lone saved record can follow a lone matching model across changed IDs and locations after two scans. Disable that fallback for unrelated cars of the same model in different saves. This is shared paint data across saves and cannot restore changes that never reached disk.
+
 ### Removing or replacing cars
 
 **Back up the save folder first.** Close the game, leave the shared plugin installed and move the unwanted car directory outside BepInEx. When replacing a vehicle, keep its original ID and make sure only one copy is installed. Renaming a folder inside plugins can leave it discoverable.
@@ -60,7 +74,7 @@ Older standalone car folders can have their own plugin DLL. Use [Repackage old m
 
 ## Build a vehicle in Blender
 
-Install `Blender-addon-SUKA-0.11.6.zip` through **Preferences → Install from Disk**. The manifest requires Blender 4.2 or newer. The 0.11.6 export tests ran on Blender 4.3.2. Open the **SUKA** tab in the 3D View sidebar with **N**.
+Install `Blender-addon-SUKA-0.11.11.zip` through **Preferences → Install from Disk**. The manifest requires Blender 4.2 or newer. The 0.11.11 export tests ran on Blender 4.3.2. Open the **SUKA** tab in the 3D View sidebar with **N**.
 
 1. Choose a stable ID using letters, digits and underscores. Check the game directory. Select the body mesh, choose **Use selected**, then **Set up**.
 2. For stock previews, enable `DumpVanilla` under **Tools** in a loaded game. Wait for the dump in `BepInEx/Apocars-vanilla`. In Blender, choose **Export → Build vanilla library**. This optional step reads your game files locally.

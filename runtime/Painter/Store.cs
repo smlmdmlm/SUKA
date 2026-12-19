@@ -35,6 +35,9 @@ namespace CarRecolorizator
 
     public class CarRec
     {
+        internal List<string> previousIds = new List<string>();
+        internal AxleStance stance;
+        internal Placements poses = new Placements();
         public List<DecorRec> decor = new List<DecorRec>();   // models added to the car (Car decoration)
         public string key;          // Easy Save reference id of the car ("es3:123") when the game gives it one
         public string model;        // prefab name without (Clone) and its counter
@@ -56,8 +59,15 @@ namespace CarRecolorizator
         private static string LegacyPath { get { return Path.Combine(Dir, "CarPaint.txt"); } }   // the name this mod had before
 
         private static string F(float v) { return v.ToString("R", CultureInfo.InvariantCulture); }
+        private static Stance ParseAxle(string[] f, int i) => new Stance {
+            lift=P(f[i]), spring=P(f[i+1]), size=P(f[i+2]), offset=P(f[i+3]), camber=P(f[i+4]) };
+        private static string AxleText(Stance s) =>
+            "\t" + F(s.lift) + "\t" + F(s.spring) + "\t" + F(s.size) + "\t" + F(s.offset) + "\t" + F(s.camber);
+
         private static float P(string s) { return float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture); }
 
+        private static string Recovery => Path.Combine(Dir, "CarRecolorizator.recovered.txt");
+        private static string destination;
         private static bool readOnly;
         private static string lastSaved;
         public static List<CarRec> Load()
@@ -65,12 +75,13 @@ namespace CarRecolorizator
             readOnly = false;
             lastSaved = null;
             var cars = new List<CarRec>();
-            string path = File.Exists(FilePath) ? FilePath : LegacyPath;
+            destination = File.Exists(Recovery) ? Recovery : FilePath;
+            string path = File.Exists(destination) ? destination : LegacyPath;
             try
             {
                 if (!File.Exists(path)) { Plugin.Log.LogInfo("CarRecolorizator: no paint file yet (" + FilePath + ")"); return cars; }
                 string text = File.ReadAllText(path);
-                if (path == FilePath) lastSaved = text;
+                if (path == destination) lastSaved = text;
                 CarRec car = null; MatRec mat = null;
                 int bad = 0, lineNumber = 0;
                 var invalid = new List<int>();
@@ -89,14 +100,30 @@ namespace CarRecolorizator
                                 if (f.Length < 2 || f[1] != "1") bad++;
                                 break;
                             case "car":
+                                car = null; mat = null;
                                 car = new CarRec { key = f[1] == "-" ? null : f[1], model = f[2], pos = new Vector3(P(f[3]), P(f[4]), P(f[5])) };
                                 cars.Add(car); mat = null;
+                                break;
+                            case "alias":
+                                if (car == null || !f[1].StartsWith("es3:") || !long.TryParse(f[1].Substring(4), out long oldId) || oldId <= 0) bad++;
+                                else if (car.previousIds.Count < 32 && !car.previousIds.Contains(f[1])) car.previousIds.Add(f[1]);
+                                break;
+                            case "stance":
+                                if (car == null || (f.Length != 6 && f.Length != 11)) { bad++; break; }
+                                var front = ParseAxle(f, 1);
+                                var rear = f.Length == 6 ? front : ParseAxle(f, 6);
+                                if (front.Valid && rear.Valid) car.stance = new AxleStance { front=front, rear=rear };
+                                else bad++;
+                                break;
+                            case "pose":
+                                if (car == null || !car.poses.Add(line)) bad++;
                                 break;
                             case "decor":
                                 if (car == null) { bad++; break; }
                                 car.decor.Add(new DecorRec { path = f[1], px = P(f[2]), py = P(f[3]), pz = P(f[4]), rx = P(f[5]), ry = P(f[6]), rz = P(f[7]), mirror = f.Length > 9 && f[9] == "1", size = f.Length > 8 ? P(f[8]) : 1f });
                                 break;
                             case "mat":
+                                mat = null;
                                 if (car == null) { bad++; break; }
                                 mat = new MatRec { name = f[1], flat = f[2] == "1" };
                                 if (mat.flat) mat.opacity = 0f;
@@ -140,10 +167,12 @@ namespace CarRecolorizator
                 }
                 if (bad != 0)
                 {
-                    readOnly = true;
-                    Plugin.Log.LogWarning($"Paint file has unreadable records at line(s) {string.Join(", ", invalid)}" +
-                        (bad > invalid.Count ? " and more" : "") +
-                        ". Paint changes are temporary until repaired and restarted. Vehicle GLB presets are independent.");
+                    readOnly = path == Recovery;
+                    destination = Recovery;
+                    lastSaved = null;
+                    Plugin.Log.LogWarning($"Unreadable paint lines {string.Join(", ", invalid)} in {path}. " +
+                        (readOnly ? "Recovery file damaged. Writes stopped." :
+                         "Keeping the original untouched. Valid records and new edits will be saved in " + Recovery));
                 }
                 Plugin.Log.LogInfo("CarRecolorizator: read " + cars.Count + " painted car(s) from " + path + (bad > 0 ? " (" + bad + " bad line(s))" : ""));
             }
@@ -154,7 +183,7 @@ namespace CarRecolorizator
         public static bool Save(List<CarRec> cars)
         {
             if (readOnly) return false;
-            string path = FilePath;
+            string path = destination ?? FilePath;
             try
             {
                 var sb = new StringBuilder("CarPaint\t1\n");
@@ -162,6 +191,14 @@ namespace CarRecolorizator
                 {
                     sb.Append("car\t").Append(c.key ?? "-").Append('\t').Append(c.model).Append('\t')
                       .Append(F(c.pos.x)).Append('\t').Append(F(c.pos.y)).Append('\t').Append(F(c.pos.z)).Append('\n');
+                    foreach (var id in c.previousIds) sb.Append("alias\t").Append(id).Append('\n');
+                    if (c.stance.Active)
+                    {
+                        sb.Append("stance").Append(AxleText(c.stance.front));
+                        if (!c.stance.front.Equals(c.stance.rear)) sb.Append(AxleText(c.stance.rear));
+                        sb.Append('\n');
+                    }
+                    foreach (var pose in c.poses.Lines) sb.Append(pose).Append('\n');
                     foreach (var d in c.decor)
                         sb.Append("decor\t").Append(d.path).Append('\t').Append(F(d.px)).Append('\t').Append(F(d.py)).Append('\t').Append(F(d.pz))
                           .Append('\t').Append(F(d.rx)).Append('\t').Append(F(d.ry)).Append('\t').Append(F(d.rz)).Append('\t').Append(F(d.size)).Append(d.mirror ? "\t1" : "").Append('\n');

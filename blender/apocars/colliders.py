@@ -94,7 +94,7 @@ def hull_object(context, src, name, verts, faces):
     o.parent = src
     o.matrix_parent_inverse = Matrix.Identity(4)
     o.display_type = "WIRE"
-    o.show_in_front = True
+    o.show_in_front = False
     o.hide_render = True
     o.hide_select = True
     o.color = HULL_COLOUR

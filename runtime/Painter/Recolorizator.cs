@@ -61,8 +61,22 @@ namespace CarRecolorizator
             }
         }
 
+        private readonly Placements packPoses = new Placements();
         private class CarState
         {
+            public AxleStance stance, savedStance;
+            public List<StanceWheel> wheels;
+            public float nextWheels, axleMid;
+            public Placements poses = new Placements();
+            public List<string> previousIds = new List<string>();
+            public void UpdateId(string id)
+            {
+                if (id == null || id == key) return;
+                previousIds.Remove(id);
+                if (key != null && !previousIds.Contains(key)) previousIds.Insert(0,key);
+                if (previousIds.Count > 32) previousIds.RemoveAt(32);
+                key = id;
+            }
             public string key, model;
             public Vector3 pos;
             public readonly Dictionary<string, Style> mats = new Dictionary<string, Style>();   // what is on the car now (may be a preview)
@@ -138,7 +152,7 @@ namespace CarRecolorizator
 
         private void OnApplicationQuit() { SaveAll("quit"); }
         private void OnApplicationPause(bool paused) { if (paused) SaveAll("pause"); }
-        private void OnDisable() { SaveAll("disable"); }
+        private void OnDisable() { SaveAll("disable"); foreach (var st in states.Values) ReleaseStance(st); }
         private void OnDestroy()
         {
             UnlockView();
@@ -194,7 +208,7 @@ namespace CarRecolorizator
             if (now >= nextPosSave)
             {
                 nextPosSave = now + 20f;
-                if (states.Values.Any(s => s.paid.Count > 0 || s.decorPaid.Count > 0)) SaveAll("periodic");   // keeps the cars' positions fresh
+                if (states.Values.Any(s => s.paid.Count > 0 || s.decorPaid.Count > 0 || s.poses.Count > 0 || s.savedStance.Active)) SaveAll("periodic");   // keeps the cars' positions fresh
             }
         }
 
@@ -210,7 +224,9 @@ namespace CarRecolorizator
             return (cut > 0 ? n.Substring(0, cut) : n).Trim();
         }
 
-        private static string Norm(string model) { return (model ?? "").TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'); }
+        private static bool SameModel(string a, string b) =>
+            string.Equals(Clean(a ?? ""), Clean(b ?? ""), StringComparison.OrdinalIgnoreCase);
+        private readonly HashSet<int> uniqueCandidates = new HashSet<int>();
 
         private void Sweep()
         {
@@ -221,43 +237,56 @@ namespace CarRecolorizator
                 if (vc == null)
                 {
                     // the car is gone (scene unloaded, game reloaded): keep its paint for when it comes back
-                    if (st.paid.Count > 0 || st.decorPaid.Count > 0)
+                    if (st.paid.Count > 0 || st.decorPaid.Count > 0 || st.poses.Count > 0 || st.savedStance.Active)
                     {
                         var rec = ToRec(st);
-                        if (rec.key != null) stored.RemoveAll(r => r.key == rec.key);
+                        if (rec.key != null) stored.RemoveAll(r => r.key == rec.key && SameModel(r.model, rec.model));
                         stored.Add(rec);
                         dirty = true;
                     }
+                    ReleaseStance(st);
                     states.Remove(id);
                     live.Remove(id);
                     continue;
                 }
                 st.pos = vc.transform.position;
-                if (st.key == null) st.key = Store.Es3Key(vc.gameObject);
+                st.UpdateId(Store.Es3Key(vc.gameObject));
                 Apply(vc, false);
             }
             if (applied.Count > 20000) applied.Clear();
             if (paintableCache.Count > 20000) paintableCache.Clear();
             Fade.Prune();
             Models.Prune();
-            if (stored.Count > 0 && ++bindTick % 3 == 0) BindStored();
+            if (stored.Count > 0 && bindTick++ % 3 == 0) BindStored();
             if (open && car != null && Plugin.ShowPartList.Value) Gather(car);
         }
 
         /// Gives saved paint back to cars that have no paint yet: same Easy Save id first, else the same model standing where it was.
         private void BindStored()
         {
-            var free = FindObjectsOfType<VehicleController>().Where(v => v != null && !states.ContainsKey(v.GetInstanceID())).ToList();
-            if (free.Count == 0) return;
+            var all = FindObjectsOfType<VehicleController>().Where(v => v != null).ToList();
+            var free = all.Where(v => !states.ContainsKey(v.GetInstanceID())).ToList();
+            if (free.Count == 0) { uniqueCandidates.Clear(); return; }
 
             foreach (var v in free.ToList())
             {
                 string key = Store.Es3Key(v.gameObject);
                 if (key == null) continue;
-                var rec = stored.FirstOrDefault(r => r.key == key);
+                var rec = stored.LastOrDefault(r => r.key == key && SameModel(r.model, Model(v)));
                 if (rec == null) continue;
                 Bind(v, rec, "Easy Save id");
                 stored.Remove(rec);
+                free.Remove(v);
+            }
+
+            foreach (var v in free.ToList())
+            {
+                string key = Store.Es3Key(v.gameObject);
+                if (key == null) continue;
+                var matches = stored.Where(r => r.previousIds.Contains(key) && SameModel(r.model, Model(v))).Take(2).ToArray();
+                if (matches.Length != 1) continue;
+                Bind(v, matches[0], "previous Easy Save id");
+                stored.Remove(matches[0]);
                 free.Remove(v);
             }
 
@@ -267,7 +296,7 @@ namespace CarRecolorizator
                 foreach (var r in stored)
                     foreach (var v in free)
                     {
-                        if (Norm(Model(v)) != Norm(r.model)) continue;
+                        if (!SameModel(Model(v), r.model)) continue;
                         float d = Vector3.Distance(v.transform.position, r.pos);
                         if (d < bestD) { bestD = d; bestR = r; bestV = v; }
                     }
@@ -276,6 +305,26 @@ namespace CarRecolorizator
                 stored.Remove(bestR);
                 free.Remove(bestV);
             }
+
+            // Earlier saves can predate both the current position and the ID
+            // assigned on hot export. Wait for two scans to avoid partial loads.
+            var seen = new HashSet<int>();
+            if (Plugin.UniqueRestore.Value)
+            foreach (var v in free.ToList())
+            {
+                string name = Model(v);
+                if (all.Count(x => SameModel(Model(x), name)) != 1) continue;
+                var records = stored.Where(x => SameModel(x.model, name)).Take(2).ToArray();
+                if (records.Length != 1) continue;
+                int id = v.GetInstanceID();
+                seen.Add(id);
+                if (!uniqueCandidates.Contains(id)) continue;
+                Bind(v, records[0], "unique model after save ID change");
+                stored.Remove(records[0]);
+                free.Remove(v);
+            }
+            uniqueCandidates.Clear();
+            uniqueCandidates.UnionWith(seen);
 
             // still waiting: say what is there, so a mismatch can be seen in the log
             if (stored.Count > 0 && waitLogs < 5 && Now >= nextWaitLog)
@@ -290,7 +339,8 @@ namespace CarRecolorizator
         private void Bind(VehicleController v, CarRec rec, string how)
         {
             var st = FromRec(rec);
-            st.key = Store.Es3Key(v.gameObject) ?? rec.key;
+            st.model = Model(v);
+            st.UpdateId(Store.Es3Key(v.gameObject));
             st.pos = v.transform.position;
             states[v.GetInstanceID()] = st;
             live[v.GetInstanceID()] = v;
@@ -303,7 +353,7 @@ namespace CarRecolorizator
 
         private static CarRec ToRec(CarState st)
         {
-            var rec = new CarRec { key = st.key, model = st.model, pos = st.pos };
+            var rec = new CarRec { stance = st.savedStance, previousIds = st.previousIds, poses = st.poses, key = st.key, model = st.model, pos = st.pos };
             foreach (var kv in st.paid)
             {
                 var s = kv.Value;
@@ -320,7 +370,7 @@ namespace CarRecolorizator
 
         private static CarState FromRec(CarRec rec)
         {
-            var st = new CarState { key = rec.key, model = rec.model, pos = rec.pos };
+            var st = new CarState { stance = rec.stance, savedStance = rec.stance, previousIds = rec.previousIds, poses = rec.poses, key = rec.key, model = rec.model, pos = rec.pos };
             foreach (var m in rec.mats)
             {
                 var s = new Style { opacity = m.flat ? 0f : m.opacity, touched = true, skin = m.skin, skinProp = m.skinProp, model = m.model, mbase = m.modelBase, mscale = m.modelScale, fileScale = m.fileScale,
@@ -332,6 +382,7 @@ namespace CarRecolorizator
                 if (s.model == null) { s.mrx = s.mry = s.mrz = 0f; s.mpx = s.mpy = s.mpz = 0f; s.mscale = 1f; }   // moves without a model (an older build) are dropped
                 st.mats[m.name] = s;
                 st.paid[m.name] = s.Copy();
+                if (s.model != null) st.poses.Remember(m.name, SpecOf(s));
             }
             foreach (var d in rec.decor)
             {
@@ -352,7 +403,7 @@ namespace CarRecolorizator
                     if (kv.Value != null && states.TryGetValue(kv.Key, out st)) st.pos = kv.Value.transform.position;
                 }
                 var list = new List<CarRec>(stored);
-                foreach (var st in states.Values) if (st.paid.Count > 0 || st.decorPaid.Count > 0) list.Add(ToRec(st));
+                foreach (var st in states.Values) if (st.paid.Count > 0 || st.decorPaid.Count > 0 || st.poses.Count > 0 || st.savedStance.Active) list.Add(ToRec(st));
                 bool ok = Store.Save(list);
                 if (ok && (reason != "periodic" || list.Count != lastSaved))
                     Plugin.Log.LogInfo("CarRecolorizator: saved " + list.Count + " painted car(s) (" + reason + ")");
@@ -740,6 +791,7 @@ namespace CarRecolorizator
         {
             var st = StateOf(false);
             if (st == null) return;
+            if (key == StanceKey) { st.savedStance = st.stance; dirty = true; return; }
             if (key.StartsWith(DecorKey, StringComparison.Ordinal))
             {
                 int uid;
@@ -750,7 +802,12 @@ namespace CarRecolorizator
                 return;
             }
             Style s;
-            if (st.mats.TryGetValue(key, out s)) st.paid[key] = s.Copy(); else st.paid.Remove(key);
+            if (st.mats.TryGetValue(key, out s))
+            {
+                st.paid[key] = s.Copy();
+                if (s.model != null) st.poses.Remember(key, SpecOf(s));
+            }
+            else st.paid.Remove(key);
             dirty = true;
         }
 
@@ -758,6 +815,7 @@ namespace CarRecolorizator
         {
             var st = StateOf(false);
             if (st == null) return;
+            if (key == StanceKey) { st.stance = st.savedStance; return; }
             if (key.StartsWith(DecorKey, StringComparison.Ordinal))
             {
                 int uid;
@@ -789,12 +847,15 @@ namespace CarRecolorizator
             pending.Clear();
             status = "";
             focusR = null; focusMat = null; focusSlot = 0;
+            fineRanges.Clear(); editing = null;
+            stanceFront = stanceRear = true;
             menu = 0; menuScroll = Vector2.zero;
             decorSel = 0; decorFolder = null; decorScroll = Vector2.zero;
             sizeW = Theme.WinW; sizeH = Theme.WinH; resizing = false;
             if (car == null) return;
             Skins.Locate();
             if (Plugin.ModelsOn.Value) Models.Locate();
+            if (Plugin.ModelsOn.Value) packPoses.ReadPacks(Models.Root, Model(car));
             if (Plugin.ShowPartList.Value) Gather(car);
             var a = Aimed(car);
             if (a != null) { focusR = a.r; focusSlot = a.slot; focusMat = a.m; }
@@ -883,6 +944,7 @@ namespace CarRecolorizator
 
         private void LateUpdate()
         {
+            UpdateStance();
             HoldView();
             if (Plugin.ModelsOn.Value) EnforceModels();
         }
@@ -1043,7 +1105,7 @@ namespace CarRecolorizator
             bool newOnlyPart = onlyPart;
             int newMenu = menu;
 
-            if (focusMat != null && menu != 3 && menu != 4)
+            if (focusMat != null && menu != 3 && menu != 4 && menu != 5)
                 GUILayout.Label("Part: " + MatKey(focusMat) + (modelHint != null ? "   (" + modelHint + ")" : "") + "   [" + (focusMat.shader != null ? focusMat.shader.name : "?") + "]");
             if (menu != 0 && GUILayout.Button("<  Back")) newMenu = 0;
 
@@ -1063,6 +1125,7 @@ namespace CarRecolorizator
                     if (GUILayout.Button("Change paint")) newMenu = 1;
                     if (canModel && GUILayout.Button("Change model")) newMenu = 2;
                 }
+                if (GUILayout.Button("Stance")) newMenu = 5;
                 if (Plugin.DecorOn.Value && Plugin.ModelsOn.Value)
                 {
                     GUILayout.Space(4);
@@ -1118,6 +1181,7 @@ namespace CarRecolorizator
             else if (menu == 2 && Plugin.ModelsOn.Value && focusR != null) DrawModels();
             else if (menu == 3 && Plugin.ModelsOn.Value && Plugin.DecorOn.Value) DrawDecor();
             else if (menu == 4) DrawAppearance();
+            else if (menu == 5) DrawStance();
             GUILayout.EndScrollView();
 
             GUILayout.Label(status);
@@ -1155,8 +1219,8 @@ namespace CarRecolorizator
                 var st = StateOf(false);
                 if (st != null)
                 {
-                    if (Plugin.ModelsOn.Value) { st.mats.Clear(); st.paid.Clear(); }
-                    else foreach (string k in st.mats.Keys.Union(st.paid.Keys).ToArray()) ResetPaintKey(st, k);
+                    if (Plugin.ModelsOn.Value) { st.stance = st.savedStance = default; st.mats.Clear(); st.paid.Clear(); st.poses = new Placements(); }
+                    else { st.stance = st.savedStance; foreach (string k in st.mats.Keys.Union(st.paid.Keys).ToArray()) ResetPaintKey(st, k); }
                     if (Plugin.ModelsOn.Value && Plugin.DecorOn.Value)
                     {
                         foreach (var d in st.decor) Decor.Remove(d);
@@ -1174,7 +1238,7 @@ namespace CarRecolorizator
 
             // changes that alter the layout, now that every control is drawn
             if (open && ((menu == 1 && focusMat == null) || (menu == 2 && focusR == null))) newMenu = 0;
-            if (open && newMenu != menu) { menu = newMenu; menuScroll = Vector2.zero; if (grpKind != 0) RebuildBlink(); }
+            if (open && newMenu != menu) { ResetNumbers(); menu = newMenu; menuScroll = Vector2.zero; if (grpKind != 0) RebuildBlink(); }
             if (open && grpDirty) { grpDirty = false; RebuildBlink(); }
             if (open && pendingFreeze >= 0)
             {
@@ -1250,6 +1314,7 @@ namespace CarRecolorizator
             if (back) { skinFolder = null; skinScroll = Vector2.zero; }
             if (pick != null)
             {
+                ResetNumbers();
                 var e = Ensure(key);
                 e.skin = pick; e.opacity = 1f; e.touched = true; e.colors.Clear(); e.Bump();   // a skin starts clean: no tint, full texture
                 Apply(car, true); Touched(key); status = Skins.IsUrl(pick) && Skins.Load(pick) == null ? "Downloading the image..." : "";
@@ -1417,9 +1482,13 @@ namespace CarRecolorizator
             grpKind = 0;
             var b = focusR != null ? Models.BaseOf(focusR) : null;
             if (b == null || car == null) return;
+            b = Models.WheelTarget(b, car.transform);
             if (Models.IsHubRenderer(b))
             {
-                foreach (var r in car.GetComponentsInChildren<Renderer>(true)) if (Models.IsHubRenderer(r)) grp.Add(r);
+                if (Plugin.ModelsOn.Value) modelHint = "wheels";
+                focusR = b;
+                foreach (var r in car.GetComponentsInChildren<Renderer>(true))
+                    if (Models.IsHubRenderer(r) && r.GetComponentInParent<VehicleController>() == car) grp.Add(r);
                 grp.Sort((x, y) => string.CompareOrdinal(x.transform.parent != null ? x.transform.parent.name : "", y.transform.parent != null ? y.transform.parent.name : ""));
                 grpKind = 1;
             }
@@ -1439,7 +1508,18 @@ namespace CarRecolorizator
         private void DrawGroup()
         {
             if (grpKind != 1) return;
-            GUILayout.Label("Wheels to edit (untick to leave one out)");
+            GUILayout.Label("Wheels to edit");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("All wheels"))
+            {
+                foreach (var r in grp) if (r != null) grpOn.Add(r.GetInstanceID());
+                grpDirty = true;
+            }
+            if (GUILayout.Button("Aimed wheel only") && focusR != null)
+            {
+                grpOn.Clear(); grpOn.Add(focusR.GetInstanceID()); grpDirty = true;
+            }
+            GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             foreach (var r in grp)
             {
@@ -1574,9 +1654,9 @@ namespace CarRecolorizator
                 nrx = TurnRow("X", rx); nry = TurnRow("Y", ry); nrz = TurnRow("Z", rz);
                 GUILayout.Label("Move in cm (the part's own axes)");
                 npx = MoveRow("X", px); npy = MoveRow("Y", py); npz = MoveRow("Z", pz);
-                if (modelHint == "exhausts" || fileScale)
-                    fileScale = GUILayout.Toggle(fileScale, "Use GLB size (skip stock exhaust fit)");
-                nsize = Mathf.Round(Slider("Size", size * 100f, 25f, 250f, "0", 52f)) / 100f;
+                if (modelHint == "exhausts" || grpKind == 1 || fileScale)
+                    fileScale = GUILayout.Toggle(fileScale, "Use GLB size (skip stock fit)");
+                nsize = Slider("Size", size * 100f, 25f, 250f, "0.##", 52f) / 100f;
                 GUI.enabled = cur.HasMove;
                 if (GUILayout.Button("Reset turn, move and size")) reset = true;
                 GUI.enabled = true;
@@ -1585,23 +1665,39 @@ namespace CarRecolorizator
             if (GUILayout.Button("Remove model")) removeModel = true;
             GUI.enabled = true;
             DrawCost(ModelKeys(), "model");
+            if (GUILayout.Button("Export saved placements for this car"))
+            {
+                var history = StateOf(false)?.poses;
+                if (pending.Count != 0) status = "Apply or pay for your changes before exporting.";
+                else if (history == null || history.Count == 0) status = "No saved placements on this car.";
+                else try { status = "Exported to carmodels/" + history.Export(Models.Root, Model(car)); }
+                catch (Exception ex) { status = "Export failed: " + ex.Message; }
+            }
 
             // changes that alter the layout or the car, now that every control is drawn
             if (openFolder != null) { modelFolder = openFolder; modelScroll = Vector2.zero; }
             if (back) { modelFolder = null; modelScroll = Vector2.zero; }
             if (pick != null)
             {
+                ResetNumbers();
                 string flip = (Plugin.ModelFlip.Value ?? "").ToUpperInvariant();
                 EditTargets((e, r) =>
                 {
                     e.model = pick;
-                    e.fileScale = modelHint == "exhausts";
+                    e.fileScale = modelHint == "exhausts" || grpKind == 1;
                     string o = Models.Original(r);
                     if (o.Length > 0) e.mbase = o;
                     e.mscale = 1f; e.mpx = e.mpy = e.mpz = 0f;
                     e.mrx = flip.IndexOf('X') >= 0 ? 180f : 0f;
                     e.mry = flip.IndexOf('Y') >= 0 ? 180f : 0f;
                     e.mrz = flip.IndexOf('Z') >= 0 ? 180f : 0f;
+                    var part = PartKey(car, r, 0);
+                    if (StateOf(true).poses.Lookup(part, pick, out var saved) || packPoses.Lookup(part, pick, out saved))
+                    {
+                        e.mscale = saved.size; e.fileScale = saved.fileScale;
+                        e.mrx = saved.rx; e.mry = saved.ry; e.mrz = saved.rz;
+                        e.mpx = saved.px; e.mpy = saved.py; e.mpz = saved.pz;
+                    }
                 });
                 Apply(car, true);
                 status = "";
@@ -1658,7 +1754,7 @@ namespace CarRecolorizator
                 float npx = MoveRow("X", sel.px, 3f, 0.01f), npy = MoveRow("Y", sel.py, 3f, 0.01f), npz = MoveRow("Z", sel.pz, 3f, 0.01f);
                 GUILayout.Label("Turn (degrees)");
                 float nrx = TurnRow("X", sel.rx), nry = TurnRow("Y", sel.ry), nrz = TurnRow("Z", sel.rz);
-                float nsize = Mathf.Round(Slider("Size", sel.size * 100f, 10f, 500f, "0", 52f)) / 100f;
+                float nsize = Slider("Size", sel.size * 100f, 10f, 500f, "0.##", 52f) / 100f;
                 bool mirrored = GUILayout.Toggle(sel.mirror, "Mirror across car (left / right)");
                 if (GUILayout.Button("Remove this decoration")) remove = true;
                 DrawCost(new List<string> { DecorKey + sel.uid }, "decoration");
@@ -1697,6 +1793,7 @@ namespace CarRecolorizator
             if (back) { decorFolder = null; decorScroll = Vector2.zero; }
             if (pick != null)
             {
+                ResetNumbers();
                 // it appears where the part you aimed at is (else in the middle of the car), ready to be moved
                 Vector3 at = focusR != null ? car.transform.InverseTransformPoint(Models.BaseOf(focusR).bounds.center) : new Vector3(0f, 0.5f, 0f);
                 var d = new DecorItem

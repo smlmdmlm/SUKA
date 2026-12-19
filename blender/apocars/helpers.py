@@ -158,7 +158,7 @@ class APOCARS_OT_convex(bpy.types.Operator):
                 obj[AUTO] = True
             obj.matrix_parent_inverse = Matrix.Identity(4)
             obj.matrix_basis = Matrix.Identity(4)
-            obj.display_type, obj.show_in_front = 'WIRE', True
+            obj.display_type, obj.show_in_front = 'WIRE', False
         self.report({'INFO'}, f"Built {len(meshes)} convex helper(s)")
         return {'FINISHED'}
 

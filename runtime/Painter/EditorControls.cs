@@ -5,6 +5,19 @@ namespace CarRecolorizator
 {
     internal partial class Recolorizator
     {
+        private struct FineRange
+        {
+            internal float center, last, low, high;
+        }
+        private static readonly System.Collections.Generic.Dictionary<int, FineRange> fineRanges =
+            new System.Collections.Generic.Dictionary<int, FineRange>();
+        private static bool numberChanged;
+        private static void ResetNumbers()
+        {
+            editing = null;
+            fineRanges.Clear();
+            GUI.FocusControl(null);
+        }
         private static int numberIndex;
         private static string editing, draft;
 
@@ -20,12 +33,28 @@ namespace CarRecolorizator
         private static float Number(float value, float low, float high, string format,
             float minimum = float.MinValue, float maximum = float.MaxValue, float step = 0f)
         {
-            string id = "crNumber" + numberIndex++;
-            float thumb = Mathf.Clamp(value, low, high);
-            float next = GUILayout.HorizontalSlider(thumb, low, high);
+            numberChanged = false;
+            int slot = numberIndex++;
+            string id = "crNumber" + slot;
+            bool fine = fineRanges.TryGetValue(slot, out var range) && range.low == low &&
+                range.high == high && Mathf.Approximately(value, range.last);
+            if (!fine) fineRanges.Remove(slot);
+            // Work in offsets so the midpoint is exactly zero, even for large inputs.
+            float origin = fine ? range.center : 0f;
+            float radius = (high - low) * 0.5f;
+            float left = fine ? -radius : low, right = fine ? radius : high;
+            float thumb = Mathf.Clamp(value - origin, left, right);
+            float next = GUILayout.HorizontalSlider(thumb, left, right);
             if (next != thumb)
             {
-                value = step > 0 ? Mathf.Round(next / step) * step : next;
+                float offset = step > 0 ? Mathf.Round(next / step) * step : next;
+                value = Mathf.Clamp(origin + offset, minimum, maximum);
+                numberChanged = true;
+                if (fine)
+                {
+                    range.last = value;
+                    fineRanges[slot] = range;
+                }
                 editing = null;
                 GUI.FocusControl(null);
             }
@@ -50,7 +79,11 @@ namespace CarRecolorizator
                 float n;
                 if (float.TryParse(input.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out n)
                     && !float.IsInfinity(n) && !float.IsNaN(n))
+                {
                     value = Mathf.Clamp(n, minimum, maximum);
+                    numberChanged = true;
+                    fineRanges[slot] = new FineRange { center=value, last=value, low=low, high=high };
+                }
             }
             return value;
         }

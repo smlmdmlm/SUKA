@@ -223,7 +223,7 @@ def tow_feeler(marker):
     o.parent = marker
     o.matrix_parent_inverse = Matrix.Identity(4)
     o.display_type = "WIRE"
-    o.show_in_front = True
+    o.show_in_front = False
     o.hide_render = True
     o.hide_select = True
     o.color = (0.25, 1.0, 0.35, 1.0)
@@ -558,6 +558,7 @@ class APOCARS_OT_slot_more(bpy.types.Operator):
 
     def execute(self, context):
         s = S(context)
+        setattr(s, "open_" + self.kind, True)
         n = sum(1 for x in s.slots if x.kind == self.kind and x.label.startswith("extra"))
         slot = s.slots.add()
         slot.kind, slot.label = self.kind, f"extra {n + 1}"
@@ -890,16 +891,11 @@ class APOCARS_OT_solid_refresh(bpy.types.Operator):
 class APOCARS_OT_solid_add(bpy.types.Operator):
     bl_idname = "apocars.solid_add"
     bl_label = "Add box"
-    bl_description = "A solid collider box: move and scale it over the body"
+    bl_description = "Add a wire mesh around the body. Press Tab to edit its vertices"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        s = S(context)
-        c, size = body_box(context)
-        sol = s.solids.add()
-        sol.obj = new_empty(context, unique("C_solid"), "box", c, "CUBE", scale=size / 2)
-        sol.hidden = True
-        return {"FINISHED"}
+        return bpy.ops.apocars.collider_box(slot=-1)
 
 
 class APOCARS_OT_collider_add(bpy.types.Operator):
@@ -917,6 +913,7 @@ class APOCARS_OT_collider_add(bpy.types.Operator):
 
 def box_mesh(context, name, centre, half, parent):
     """A collider box as a mesh cube (shape it in Edit Mode: any convex shape works), drawn as a wireframe."""
+    half = Vector(max(abs(d), 0.01) for d in half)
     me = bpy.data.meshes.new(name)
     v = [(x * half.x, y * half.y, z * half.z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
     f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
@@ -926,10 +923,70 @@ def box_mesh(context, name, centre, half, parent):
     context.scene.collection.objects.link(o)
     o.display_type = "WIRE"
     o.hide_render = True
+    o.show_in_front = False
+    o["suka_box"] = True
     o.parent = parent             # placed in the root's own space (the car's axes)
     o.location = centre
     o[ROLE] = "solid"
     return o
+
+
+def focus_box(context, obj):
+    for x in context.selected_objects:
+        x.select_set(False)
+    obj.hide_set(False)
+    obj.select_set(True)
+    context.view_layer.objects.active = obj
+    context.view_layer.update()
+
+
+class APOCARS_OT_edit_box(bpy.types.Operator):
+    bl_idname = "apocars.edit_box"
+    bl_label = "Edit collision box"
+    bl_description = "Edit vertices. For an old cube empty, create an editable mesh in its place"
+    bl_options = {'UNDO'}
+    name: StringProperty(options={'SKIP_SAVE'})
+
+    def execute(self, context):
+        o = bpy.data.objects.get(self.name)
+        if o is None or o.name not in context.view_layer.objects:
+            return {'CANCELLED'}
+        if context.mode == 'EDIT_MESH':
+            bpy.ops.object.mode_set(mode='OBJECT')
+            if context.object == o:
+                return {'FINISHED'}
+        if context.mode != 'OBJECT':
+            return {'CANCELLED'}
+        s = S(context)
+        sol = next((x for items in [s.solids, *(slot.part_solids for slot in s.slots)]
+                    for x in items if x.obj == o), None)
+        if o.type == 'EMPTY':
+            if (not sol or o.get(ROLE) != 'box' or o.empty_display_type != 'CUBE'
+                    or o.children or o.constraints or o.animation_data or o.library
+                    or len(o.users_collection) != 1 or len(o.users_scene) != 1 or o.users > 2):
+                self.report({'WARNING'}, "Only standalone unanimated solid boxes can be converted")
+                return {'CANCELLED'}
+            # Preserve parent inverse, orientation and scale, including linked part offsets.
+            new = box_mesh(context, unique("C_edit"), Vector(), Vector((1, 1, 1)), o.parent)
+            for collection in o.users_collection:
+                if new.name not in collection.objects:
+                    collection.objects.link(new)
+                    context.scene.collection.objects.unlink(new)
+            new.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+            new.matrix_basis = o.matrix_basis.copy()
+            name = o.name
+            sol.obj = new
+            sol.inflate, sol.mesh, sol.hidden = 0.0, True, True
+            bpy.data.objects.remove(o, do_unlink=True)
+            new.name = name
+            o = new
+        if o.type != 'MESH':
+            return {'CANCELLED'}
+        if sol:
+            sol.show = True
+        focus_box(context, o)
+        bpy.ops.object.mode_set(mode='EDIT')
+        return {'FINISHED'}
 
 
 class APOCARS_OT_collider_box(bpy.types.Operator):
@@ -942,6 +999,10 @@ class APOCARS_OT_collider_box(bpy.types.Operator):
 
     def execute(self, context):
         s = S(context)
+        if context.mode != 'OBJECT':
+            self.report({'WARNING'}, "Finish the current edit with Tab first")
+            return {'CANCELLED'}
+        context.view_layer.update()
         root = ensure_root(context)
         if self.slot >= 0:
             from .meshparts import box_in_root
@@ -962,16 +1023,12 @@ class APOCARS_OT_collider_box(bpy.types.Operator):
             o = box_mesh(context, unique("C_solid"), c, size / 2, root)
             items = s.solids
         sol = items.add()
+        sol.inflate, sol.mesh, sol.hidden = 0.0, True, True
         sol.obj = o
-        sol.mesh = True
-        sol.inflate = 0.0
-        sol.hidden = True
-        shapes.refresh(sol)
         s.collider_for = -2
-        for x in context.selected_objects:
-            x.select_set(False)
-        o.select_set(True)
-        context.view_layer.objects.active = o
+        if self.slot >= 0:
+            slot.show_colliders = True
+        focus_box(context, o)
         return {"FINISHED"}
 
 
@@ -1092,7 +1149,7 @@ class APOCARS_OT_select(bpy.types.Operator):
 classes = (APOCARS_OT_steer_cycle, APOCARS_OT_info, APOCARS_OT_spawn_toggle, APOCARS_OT_driver_point, APOCARS_OT_view_preview, APOCARS_OT_solid_refresh,
            APOCARS_OT_setup, APOCARS_OT_use_selected_body, APOCARS_OT_center_origin, APOCARS_OT_slot_add, APOCARS_OT_slot_delete,
            APOCARS_OT_slot_more, APOCARS_OT_slot_test, APOCARS_OT_slot_untest, APOCARS_OT_box_add, APOCARS_OT_box_delete,
-           APOCARS_OT_box_more, APOCARS_OT_solid_add, APOCARS_OT_collider_add, APOCARS_OT_collider_box, APOCARS_OT_solid_from_mesh, APOCARS_OT_solid_delete, APOCARS_OT_select)
+           APOCARS_OT_box_more, APOCARS_OT_solid_add, APOCARS_OT_collider_add, APOCARS_OT_edit_box, APOCARS_OT_collider_box, APOCARS_OT_solid_from_mesh, APOCARS_OT_solid_delete, APOCARS_OT_select)
 
 
 def _under(o, top):
@@ -1132,6 +1189,16 @@ def sync_all():
     for sc in bpy.data.scenes:
         try:
             repair_colliders(sc.apocars)
+            # Old projects saved In Front on collision helpers. Respect viewport depth.
+            from . import fitted
+            for obj in sc.objects:
+                if not obj.library and obj.show_in_front and (obj.get("suka_box") or obj.get(ROLE) in {"collision", "hull"}):
+                    obj.show_in_front = False
+            for slot in sc.apocars.slots:
+                for model in fitted.models(slot):
+                    for obj in fitted.nodes(model):
+                        if not obj.library and fitted.helper(obj) and obj.show_in_front:
+                            obj.show_in_front = False
         except Exception as e:
             print("Apocars: colliders not checked:", e)
         try:

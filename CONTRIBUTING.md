@@ -43,7 +43,7 @@ Run the full Blender suite with Blender on PATH.
 for test in tests/*_blender.py; do
     blender -b --factory-startup --python-exit-code 1 -P "$test" || exit 1
 done
-blender -b --factory-startup --command extension validate "$PWD/dist/Blender-addon-SUKA-0.11.6.zip"
+blender -b --factory-startup --command extension validate "$PWD/dist/Blender-addon-SUKA-0.11.11.zip"
 ```
 
 See [the save test](SAVE_TEST.md) for private-save regression checks. Run those locally. Before tagging a release, load a disposable save with a stock car and a fitted vehicle, confirm attachment persistence, remove a test car, reload and verify all surviving vehicles. Check [fitted parts](FITTED_MODELS.md) on both donor types. Keep prefab IDs, plugin GUID and the shared folder layout stable across updates.

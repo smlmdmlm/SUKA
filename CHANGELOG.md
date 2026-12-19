@@ -1,5 +1,32 @@
 # SUKA release notes
 
+## 0.9.9 · Blender 0.11.11 · 2026-12-19
+
+- Centre painter sliders after numeric edits, including GLB moves, rotations and fractional sizes.
+- Select front and rear independently for all five stance settings. Store different axle values per vehicle and load older settings on both axles.
+- Bundle the runtime in Blender without changing the export format.
+
+## 0.9.8 · Blender 0.11.10 · 2026-12-19
+
+- Add Stance to the painter with per-car suspension, wheel size, track and camber controls.
+- Preserve custom wheel radius changes and restore the underlying setup on reset.
+- Blender 0.11.10 bundles the updated runtime. No re-export needed.
+
+## 0.9.7 · Blender 0.11.9 · 2026-12-19
+
+- Keep damaged paint data untouched and persist readable records separately. Track previous save IDs and retry matching older saves.
+- Remember approved placements per car, part and GLB. Export placement packs from the model window.
+- Route wheel targeting through the hub, including fitted rims. Select all, one or individual wheels. Update rolling radius from the manual GLB and restore the previous radius on removal.
+- Collision helpers respect viewport depth in Blender, including older projects. Blender 0.11.8 is the standalone viewport fix with runtime 0.9.6. Version 0.11.9 bundles the new runtime.
+- Back up paint data and saves. Live wheel physics and cross-save restoration need in-game testing.
+
+## Blender 0.11.7 · SUKA runtime unchanged · 2026-12-19
+
+- Add editable wire boxes to the chassis, removable parts and individual fitted models. Use **Make editable** on eligible legacy solid boxes.
+- Export plain boxes as native boxes and edited shapes as convex collision. Permanent hinge helpers retain the runtime's box bounds.
+- Collapse attachment categories, individual points and removable part settings with triangles. The project saves the fold state.
+- Install the Blender ZIP only. The bundled plugin for **Build mod** is still SUKA 0.9.6.
+
 ## 0.9.6 · Blender 0.11.6 · 2026-12-19
 
 - **Any vanilla bumper** recognises the 23 stock IDs shipped in the Blender catalogue even when the game prefab cache lacks those entries. Registered custom items stay excluded from the fallback. Explicit donor variants still win.

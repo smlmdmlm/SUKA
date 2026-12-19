@@ -25,12 +25,14 @@ namespace CarRecolorizator
             int id = before.GetInstanceID();
             if (!states.TryGetValue(id, out var state)) return;
             var record = ToRec(state);
-            record.key = Store.Es3Key(copy);
+
             record.pos = copy.transform.position;
             var current = FromRec(record);
+            current.UpdateId(Store.Es3Key(copy));
             int next = after.GetInstanceID();
             states[next] = current;
             live[next] = after;
+            ReleaseStance(state);
             states.Remove(id);
             live.Remove(id);
             dirty = true;
