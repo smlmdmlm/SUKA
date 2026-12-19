@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Remove="MissingVehicles.cs"/>
     <Compile Remove="FixedDoor.cs"/>
+    <Compile Remove="FittedBindingTests.cs"/>
     <Compile Remove="Painter/**/*.cs"/>
     <Compile Include="../runtime/Json.cs"/>
     <Compile Include="../runtime/LegacyReferences.cs"/>

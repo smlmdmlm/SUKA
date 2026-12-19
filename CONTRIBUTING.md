@@ -28,6 +28,7 @@ The public workflow needs no proprietary game files. It checks project metadata,
 python scripts/check.py
 dotnet run --project tests/Tuning.csproj -c Release
 dotnet run --project tests/FixedDoor.csproj -c Release
+dotnet run --project tests/FittedBindingTests.csproj -c Release
 ```
 
 After building, check the embedded painter's config defaults and paint file round trip against the local game libraries. The test uses a disposable data folder.
@@ -42,7 +43,7 @@ Run the full Blender suite with Blender on PATH.
 for test in tests/*_blender.py; do
     blender -b --factory-startup --python-exit-code 1 -P "$test" || exit 1
 done
-blender -b --factory-startup --command extension validate "$PWD/dist/Blender-addon-SUKA-0.11.4.zip"
+blender -b --factory-startup --command extension validate "$PWD/dist/Blender-addon-SUKA-0.11.6.zip"
 ```
 
 See [the save test](SAVE_TEST.md) for private-save regression checks. Run those locally. Before tagging a release, load a disposable save with a stock car and a fitted vehicle, confirm attachment persistence, remove a test car, reload and verify all surviving vehicles. Check [fitted parts](FITTED_MODELS.md) on both donor types. Keep prefab IDs, plugin GUID and the shared folder layout stable across updates.

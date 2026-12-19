@@ -8,7 +8,7 @@
     <RootNamespace>Apocars</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.9.4</Version>
+    <Version>0.9.6</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <!-- the game's own BCL: newer overloads would throw MissingMethodException at runtime -->

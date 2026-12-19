@@ -33,6 +33,10 @@ def main():
     require(f"<Version>{version}</Version>" in (runtime / "Apocars.csproj").read_text(), "Mismatched runtime versions")
     for path in (ADDON / "data").glob("*.json"):
         json.loads(path.read_bytes())
+    stock = json.loads((ADDON / "data/game.json").read_bytes())["parts_by_id"]["bumper"]
+    rules = (runtime / "AttachmentRules.cs").read_text()
+    catalogue = rules.split("StockBumpers =", 1)[1].split("};", 1)[0]
+    require(set(stock) == set(re.findall(r'"([^"]+)"', catalogue)), "Stock bumper lists differ")
     for name in ("MoonSharp.Interpreter.dll", "MoonSharp.LICENSE.txt"):
         require((runtime / "lib" / name).stat().st_size > 0, "Missing " + name)
     print(f"SUKA {version}, Blender add-on {extension} verified")

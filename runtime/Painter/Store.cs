@@ -72,11 +72,14 @@ namespace CarRecolorizator
                 string text = File.ReadAllText(path);
                 if (path == FilePath) lastSaved = text;
                 CarRec car = null; MatRec mat = null;
-                int bad = 0;
+                int bad = 0, lineNumber = 0;
+                var invalid = new List<int>();
                 foreach (var raw in text.Split('\n'))
                 {
+                    lineNumber++;
                     string line = raw.TrimEnd('\r');
-                    if (line.Length == 0) continue;
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    int before = bad;
                     var f = line.Split('\t');
                     try
                     {
@@ -133,11 +136,14 @@ namespace CarRecolorizator
                         }
                     }
                     catch { bad++; }
+                    if (bad != before && invalid.Count < 10) invalid.Add(lineNumber);
                 }
                 if (bad != 0)
                 {
                     readOnly = true;
-                    Plugin.Log.LogWarning("Paint file has unreadable records. Changes are temporary until the file is repaired and the game restarted.");
+                    Plugin.Log.LogWarning($"Paint file has unreadable records at line(s) {string.Join(", ", invalid)}" +
+                        (bad > invalid.Count ? " and more" : "") +
+                        ". Paint changes are temporary until repaired and restarted. Vehicle GLB presets are independent.");
                 }
                 Plugin.Log.LogInfo("CarRecolorizator: read " + cars.Count + " painted car(s) from " + path + (bad > 0 ? " (" + bad + " bad line(s))" : ""));
             }

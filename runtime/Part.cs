@@ -23,8 +23,10 @@ namespace Apocars
         private static readonly Dictionary<string, GameObject> Templates =
             new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
 
+        private static bool InGame(string name) => Vanilla.Prefabs.ContainsKey(name);
+
         public static bool IsVanilla(string name) => !string.IsNullOrEmpty(name) &&
-            Vanilla.Prefabs.ContainsKey(name) && !Templates.ContainsKey(name);
+            AttachmentRules.IsStockBumper(name, Templates.ContainsKey(name), InGame);
 
         public static void Registered(Library.Asset a, GameObject template)
         {

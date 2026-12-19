@@ -33,6 +33,11 @@ namespace Apocars
                         var owner = go.GetComponentInParent<VehicleController>();
                         if (owner != null && Refits.ContainsKey(owner.gameObject)) continue;
                     }
+                    if (car)
+                    {
+                        try { FittedModel.RebindVehicle(go); }
+                        catch (Exception ex) { Plugin.Log.LogWarning($"Fitted GLB {go.name}: {ex.Message}"); }
+                    }
                     int lookups = 0, fitted = 0;
                     var fsms = go.GetComponentsInChildren<PlayMakerFSM>(true);
                     if (car)

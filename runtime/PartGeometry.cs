@@ -117,7 +117,7 @@ namespace Apocars
                 if (!shape.isTrigger) AddLookShape(part, shape, glb);
         }
 
-        private static void AddLookShape(GameObject part, Collider shape, Gltf glb)
+        internal static Collider AddLookShape(GameObject part, Collider shape, Gltf glb)
         {
             var m = part.transform.worldToLocalMatrix * shape.transform.localToWorldMatrix;
             Mesh source;
@@ -130,23 +130,24 @@ namespace Apocars
                     trigger.center = m.MultiplyPoint3x4(box.center);
                     var size = Vector3.Scale(box.size, m.lossyScale);
                     trigger.size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) + Vector3.one * 0.02f;
-                    return;
+                    return trigger;
                 }
                 source = ShapeMesh.Box(box.center, box.size);
             }
             else if (shape is MeshCollider hull && hull.sharedMesh != null) source = Object.Instantiate(hull.sharedMesh);
-            else return;
+            else return null;
             var vertices = source.vertices;
             for (int i = 0; i < vertices.Length; ++i) vertices[i] = m.MultiplyPoint3x4(vertices[i]);
             source.vertices = vertices;
             source.RecalculateBounds();
             var mesh = Assembler.Inflated(source, 0.01f);
             Object.DestroyImmediate(source);
-            glb.Own(mesh);
+            glb?.Own(mesh);
             var look = part.AddComponent<MeshCollider>();
             look.convex = true;
             look.isTrigger = true;
             look.sharedMesh = mesh;
+            return look;
         }
 
         // NWH reads the wheel mesh from the part root. Keep each submesh's material.

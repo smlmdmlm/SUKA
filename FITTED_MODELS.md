@@ -25,6 +25,10 @@ For example, turn off **Any vanilla bumper** and set up these assignments. Use o
 
 Unlisted items keep their original appearance. To make Chrome the default for all other stock bumpers, turn **Any vanilla bumper** back on for the first group. Explicit variants take priority. The exporter rejects duplicate explicit assignments on a mount. Detaching a donor restores its normal appearance.
 
+### Removing a fitted bumper
+
+The bumper stays removable in all three modes. Its stock colliders remain under game control. Each custom collision helper adds a temporary interaction target to the original item so you can aim at the new shape. SUKA removes those targets on detach and hot export. Test both ends of the vehicle with the wrench and check that nearby parts remain accessible.
+
 ## Make a door
 
 1. Set the game directory and build the vanilla library as described in the README. Under **Attachment points → Doors**, add the left point. Put its origin on the intended pivot. Use **Test** and choose `door_car_1_L` to see the game's part. The library is optional if you know the donor name from the bundled lists.

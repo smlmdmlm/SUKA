@@ -1,4 +1,4 @@
-SUKA 0.9.4 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
+SUKA 0.9.6 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
 
 INSTALL
 SUKA replaces the shared Apocars plugin. Overwrite Apocars.dll in place.
@@ -35,7 +35,7 @@ Use Apocasetter or BepInEx/config/com.apocalypter.apocars.cfg.
 [General] VerboseLog enables additional diagnostics.
 Check BepInEx/LogOutput.log and BepInEx/Apocars-<id>.txt for details.
 
-Authors can use Blender add-on 0.11.4 to export new vehicles and convert older
+Authors can use Blender add-on 0.11.6 to export new vehicles and convert older
 packages. Stock parts activate matching fitted models automatically.
 Existing shared vehicle packages do not need to be re-exported.
 Keep published vehicle and part IDs stable. Repackage old mods includes linked
@@ -50,7 +50,21 @@ and choose its items. Repeat for other models. Exact assignments win.
 For example, assign bumper_1 to chrome, bumper_2 to rally and bumper_3 to
 a guard. Add bumper_4 to chrome to make two items use that model.
 
-TESTING 0.9.4
+TESTING 0.9.6
+Test both front and rear bumpers on a backup save. With Any vanilla bumper
+enabled, attach bumper_1 and bumper_2 in turn. Aim at each new bumper, remove
+it and refit it. Repeat with an explicit donor list after hot export. Look for
+"bumper removal targets" under VerboseLog when the model has collider helpers.
+The original bumper keeps its native colliders and interaction controls.
+
+For missing fitted models, close the game and update the shared plugin.
+Leave your car files in place. Try a copy of the save before re-exporting.
+Enable [General] VerboseLog and look for Fitted GLB in LogOutput.log.
+"mounts bound" confirms a live car has its model rules. "applied Fit_..."
+identifies the model selected when an item is installed. No matching donor
+means the installed item is outside the configured list. The Blender models
+work with EnableGlbEditor off. The switch is only for manual painter models.
+
 Start from a full game restart and a copy of the save. Check the cars, custom
 parts, cargo and item condition before saving. Try two stock bumpers on a
 custom bumper mount. Test a centred seat, third-person orbit and pedal movement.

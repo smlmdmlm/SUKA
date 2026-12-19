@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FittedBindingTests.cs"/>
+    <Compile Include="../runtime/FittedBinding.cs"/>
+    <Compile Include="../runtime/BumperTargets.cs"/>
+    <Compile Include="../runtime/AttachmentRules.cs"/>
+    <Compile Include="../runtime/Json.cs"/>
+  </ItemGroup>
+</Project>

@@ -11,6 +11,14 @@ internal static class AttachmentTests
 
     internal static void Run()
     {
+        bool Cold(string name) => AttachmentRules.IsStockBumper(name, false, _ => false);
+        var fallback = new[] { new DonorGroup { anyBumper = true } };
+        foreach (var id in new[] { "bumper_1(Clone)2096", "bumper_2(Clone)2097", "BUMPER_16(Clone)2531",
+            "poloska_bumper_2", "rustallion_bumper_rear", "junker_bumper_front", "duke_bumper" })
+            Check(AttachmentRules.Select(id, fallback, Cold) == 0, "cold bumper catalogue " + id);
+        Check(!Cold("bumper_17") && !Cold("bumper_1_custom"), "no custom prefix match");
+        Check(!AttachmentRules.IsStockBumper("bumper_1", true, _ => true), "custom registration wins");
+        Check(AttachmentRules.IsStockBumper("future_bumper", false, _ => true), "live game fallback");
         var spec = new Dictionary<string, object>();
         Check(AttachmentRules.AnyBumper("bumper", spec), "old bumper export");
         Check(!AttachmentRules.AnyBumper("door", spec), "other types remain exact");

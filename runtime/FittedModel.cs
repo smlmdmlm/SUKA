@@ -9,11 +9,10 @@ namespace Apocars
 {
     // One controller per hinge, regardless of the number of models. Only
     // the selected variant may own an overlay and suppress stock renderers.
-    public sealed class FittedModel : MonoBehaviour
+    public sealed partial class FittedModel : MonoBehaviour
     {
         internal const string FrameName = "Apocars fitted model";
 
-        [Serializable]
         internal sealed class Variant : DonorGroup
         {
             public GameObject prototype;
@@ -26,8 +25,7 @@ namespace Apocars
             public bool followLamp, authoredPose;
         }
 
-        [SerializeField] internal Variant[] variants;
-        public bool wheel, seat, hinged;
+        public bool wheel, seat, hinged, bumper;
         private Variant selected;
         private string donor => part != null ? part.name : name;
         private ExhaustSmoke smoke;
@@ -36,6 +34,7 @@ namespace Apocars
         {
             Restore();
             variants = choices;
+            bumper = kind == "bumper";
             wheel = kind == "wheel";
             seat = kind == "seat";
             hinged = kind == "door" || kind == "hood" || kind == "trunk";
@@ -108,7 +107,10 @@ namespace Apocars
 
             if (Json.Str(spec, "fitted_node") != null) Add(spec, true);
             foreach (var variant in Spec.Entries(spec, "variants")) Add(variant, false);
-            if (choices.Count > 0) hinge.gameObject.AddComponent<FittedModel>().Configure(kind, choices.ToArray());
+            if (choices.Count == 0) return;
+            var controller = hinge.gameObject.AddComponent<FittedModel>();
+            controller.vehicleId = hinge.parent.name;
+            controller.Configure(kind, choices.ToArray());
         }
 
         private static Variant BuildVariant(Transform hinge, string kind, string node, Dictionary<string, object> spec,
@@ -277,25 +279,6 @@ namespace Apocars
         private SeatSleep sleep;
         private float nextCheck;
 
-        private Variant Match(string item)
-        {
-            int index = AttachmentRules.Select(item, variants, Part.IsVanilla);
-            return index < 0 ? null : variants[index];
-        }
-
-        private Transform FindPart()
-        {
-            var hinge = transform;
-            for (int i = 0, count = hinge.childCount; i < count; i++)
-            {
-                var child = hinge.GetChild(i);
-                if (!child.CompareTag("vehPart")) continue;
-                selected = Match(child.name);
-                if (selected != null) return child;
-            }
-            return null;
-        }
-
         // Stop at other items and physics bodies. A pre-existing manual model
         // takes precedence, including a replacement on a wheel hub.
         private bool Collect(Transform t)
@@ -379,7 +362,8 @@ namespace Apocars
         private void Attach(Transform found)
         {
             var target = wheel ? transform.Find("wheel_hub") : found;
-            if (target == null || selected.prototype == null) return;
+            if (target == null) { Trace("waiting for wheel hub", found.name); return; }
+            if (selected.prototype == null) { Trace("model prototype unavailable", found.name); return; }
             // A save loader can recreate transient children. Discard only our own
             // old frame before collecting the game's renderers and solids.
             for (int i = target.childCount - 1; i >= 0; i--)
@@ -391,15 +375,18 @@ namespace Apocars
             }
             host = target;
             hidden.Clear();
-            if (!Collect(host) || hidden.Count == 0 || (!selected.followLamp && !hidden.Exists(r => r.enabled && r.gameObject.activeInHierarchy)))
+            bool collected = Collect(host);
+            if (!collected || hidden.Count == 0 || (!selected.followLamp && !hidden.Exists(r => r.enabled && r.gameObject.activeInHierarchy)))
             {
+                Trace(!collected ? "manual replacement or hidden stock mesh" :
+                    hidden.Count == 0 ? "waiting for stock mesh" : "waiting for visible renderer", found.name);
                 hidden.Clear();
                 host = null;
                 return;
             }
             part = found;
             candidates.Clear();
-            if (selected.prototype.GetComponentInChildren<Collider>(true) != null)
+            if (!bumper && selected.prototype.GetComponentInChildren<Collider>(true) != null)
             {
                 if (hinged) DoorSolids(host);
                 else foreach (var renderer in hidden) Solids(renderer.transform, candidates);
@@ -417,7 +404,8 @@ namespace Apocars
             var originals = candidates;
             if (shapes.Length > 0)
             {
-                if (originals.Count == 0)
+                if (bumper) FitBumperTargets(host.gameObject, shapes);
+                else if (originals.Count == 0)
                 {
                     Plugin.Log.LogWarning($"{donor}: adding fitted collision without a local vanilla solid to replace");
                     if (hinged && Plugin.VerboseLog.Value)
@@ -444,6 +432,9 @@ namespace Apocars
                 smoke = new ExhaustSmoke(host, instance.transform.GetChild(0), selected.smokeOffsets, selected.smokeMask);
             if (seat) sleep = SeatSleep.Bind(host, instance.transform, selected.sleepCushion);
             instance.SetActive(true);
+            if (Plugin.VerboseLog.Value)
+                Trace("applied " + (instance.transform.childCount > 0 ? instance.transform.GetChild(0).name : FrameName)
+                    + $" ({visibleMeshes.Length} renderers)", found.name);
             if (wheel && selected.wheelRadius > 0)
             {
                 controller = GetComponent<NWH.WheelController3D.WheelController>();
@@ -506,6 +497,7 @@ namespace Apocars
 
         internal void Restore()
         {
+            ClearBumperTargets();
             smoke?.Restore();
             smoke = null;
             sleep?.Restore();
@@ -528,6 +520,7 @@ namespace Apocars
             instance = null;
             host = part = null;
             selected = null;
+            lastStatus = lastItem = null;
         }
 
         private void OnDisable() => Restore();
@@ -592,7 +585,7 @@ namespace Apocars
             catch (Exception ex)
             {
                 Restore();
-                Plugin.Log.LogWarning($"Fitted model for {donor}: {ex.Message}");
+                Plugin.Log.LogWarning($"Fitted GLB {name} for {found.name}: {ex}");
                 enabled = false;
             }
         }

@@ -3,9 +3,8 @@ using System.Collections.Generic;
 
 namespace Apocars
 {
-    // Unity copies these values from the inactive prefab. A fallback is
+    // Live hinges read these groups from the inactive prefab. A fallback is
     // deliberately separate from an exact list, so order never masks a match.
-    [Serializable]
     internal class DonorGroup
     {
         public string[] donors;
@@ -14,6 +13,22 @@ namespace Apocars
 
     internal static class AttachmentRules
     {
+        // A saved or spawned stock item can exist even if no corresponding
+        // inactive prefab was visible when the live prefab cache was built.
+        // Match whole IDs from the Blender stock catalogue, never a name prefix.
+        private static readonly HashSet<string> StockBumpers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bumper_1", "bumper_10", "bumper_11", "bumper_12",
+            "bumper_13", "bumper_14", "bumper_15", "bumper_16",
+            "bumper_2", "bumper_3", "bumper_4", "bumper_5",
+            "bumper_6", "bumper_7", "bumper_8", "bumper_9",
+            "duke_bumper", "junker_bumper_front", "junker_bumper_rear", "poloska_bumper",
+            "poloska_bumper_2", "rustallion_bumper_front", "rustallion_bumper_rear",
+        };
+
+        internal static bool IsStockBumper(string name, bool custom, Func<string, bool> inGame) =>
+            !custom && !string.IsNullOrEmpty(name) && (StockBumpers.Contains(name) || inGame(name));
+
         internal static bool AnyBumper(string kind, object spec, bool legacy = true) =>
             kind == "bumper" && Json.Bool(spec, "any_bumper",
                 legacy && Json.Arr(spec, "donors") == null && Json.Arr(spec, "variants") == null);

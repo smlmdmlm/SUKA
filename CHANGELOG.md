@@ -1,5 +1,21 @@
 # SUKA release notes
 
+## 0.9.6 · Blender 0.11.6 · 2026-12-19
+
+- **Any vanilla bumper** recognises the 23 stock IDs shipped in the Blender catalogue even when the game prefab cache lacks those entries. Registered custom items stay excluded from the fallback. Explicit donor variants still win.
+- Fitted bumpers keep their native colliders. SUKA puts temporary interaction triggers on the removable item for the fitted collision helpers. Removing or replacing a bumper cleans up these triggers. Single donors, donor lists and the fallback use the same path.
+- Install the shared runtime and restart the game. Existing exports need no changes unless you want to switch from a donor list back to the wildcard. Blender 0.11.6 bundles the updated runtime.
+- The automated checks use scene doubles for interaction targets. Verify aiming, wrench removal and physics in game on a copy of the save.
+
+## 0.9.5 · Blender 0.11.5 · 2026-12-19
+
+- Resolve fitted GLB groups on spawned cars from the registered vehicle template. This removes the dependency on Unity copying nested variant arrays. Each live hinge still tracks its own donor, collision and visible meshes.
+- Check mounted models again on refit after loading and hot export. Restore missing controllers on existing mounts. Under **General → VerboseLog**, look for `Fitted GLB` entries showing the binding count, selected model or reason a mount is waiting.
+- Report unreadable paint file line numbers without exposing their contents. An unreadable paint file stays protected from writes. Blender-authored fitted models work independently of paint records and the manual editor.
+- Blender 0.11.5 bundles the updated runtime. The export format is unchanged. For testing, update the shared runtime and restart the game before editing any existing pack.
+
+Offline checks cover missing variant data on a clone, late registration, detach and refit, model changes after hot export, and opening a 0.11.3 Blender test project. In-game rendering still needs verification.
+
 ## 0.9.4 · Blender 0.11.4 · 2026-12-19
 
 This build integrates vehicle and part behaviour from Apocars 0.7.16 and the Blender 0.9.12 exporter. Test it on a copy of your save before wider deployment.
