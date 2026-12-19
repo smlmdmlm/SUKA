@@ -1,0 +1,22 @@
+# Build and local extension files
+**/bin/
+**/obj/
+dist/
+.apocars-build.*/
+blender/apocars/runtime/
+blender/apocars/site/
+__pycache__/
+*.py[cod]
+*.zip
+*.blend*
+.vs/
+.idea/
+.DS_Store
+# Keep game and user data local
+*.dll
+!runtime/lib/MoonSharp.Interpreter.dll
+*.es3*
+*.log
+BepInEx/
+Apocalypter_Data/
+Apocars-vanilla/

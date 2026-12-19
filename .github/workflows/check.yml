@@ -1,0 +1,24 @@
+name: Source checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q scripts tools blender tests
+      - run: bash -n build.sh
+      - run: python scripts/check.py
+      - run: dotnet run --project tests/Tuning.csproj -c Release
+      - run: dotnet run --project tests/FixedDoor.csproj -c Release

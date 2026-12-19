@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="MissingVehicles.cs"/>
+    <Compile Remove="FixedDoor.cs"/>
+    <Compile Remove="Painter/**/*.cs"/>
+    <Compile Include="../runtime/Json.cs"/>
+    <Compile Include="../runtime/LegacyReferences.cs"/>
+    <Compile Include="../runtime/SaveSlices.cs"/>
+    <Compile Include="../runtime/VehicleList.cs"/>
+    <Compile Include="../runtime/AttachmentRules.cs"/>
+    <Compile Include="../runtime/VehicleTuning.cs"/>
+  </ItemGroup>
+</Project>

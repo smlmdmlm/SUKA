@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FixedDoor.cs"/>
+    <Compile Include="../runtime/Json.cs"/>
+    <Compile Include="../runtime/FsmEdit.cs"/>
+    <Compile Include="../runtime/FixedDoorSpec.cs"/>
+  </ItemGroup>
+</Project>

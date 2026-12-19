@@ -1,0 +1,1 @@
+SUKA (Apocars fork) is a scalable framework for adding custom cars, fitted part variants, permanent cargo doors and vehicle painting in Apocalypter. A drop-in replacement for Apocars with a Blender extension and support for existing vehicle packs. Maintained by smlmdmlm.
