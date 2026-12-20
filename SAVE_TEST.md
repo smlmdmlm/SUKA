@@ -1,10 +1,10 @@
-# SUKA 0.9.9 attachment persistence test
+# SUKA 0.10.4 attachment persistence test
 
 This build keeps the existing vehicle prefab IDs. It preserves SUKA's stable local Easy Save IDs and translates matching Apocars 0.7.16 references during loading. Fitted donors stay game-owned. Separately exported parts have their own prefab IDs. SUKA does not reconstruct missing items or edit save files on disk.
 
 ## Before changing vehicle mods
 
-Keep the shared SUKA plugin installed when removing individual cars. Version 0.9.9 checks the cached vehicle list at load time and skips unavailable Apocars vehicles. Saving afterwards can permanently remove those vehicles and their attached items. Check the surviving cars before saving.
+Keep the shared SUKA plugin installed when removing individual cars. Version 0.10.4 checks the cached vehicle list at load time and skips unavailable Apocars vehicles. Saving afterwards can permanently remove those vehicles and their attached items. Check the surviving cars before saving.
 
 Back up the entire save folder before changing mods. Test new cars in a separate slot. If cars are missing, quit without saving, reinstall the original mods and check again. If you already saved, you may need a backup from before the change.
 
@@ -13,7 +13,7 @@ Back up the entire save folder before changing mods. Test new cars in a separate
 Start on vanilla with one shared plugin and a backup of the full mod pack. Record versions and check for duplicate asset IDs. Keep this copy of the save unchanged for repeat runs. Enable verbose logging and use a separate working copy.
 
 1. **Cold start.** Close the game completely. Launch and load once, without returning to the menu. Check for `ES3 prefab vehicle/` and `ES3 prefab part/` entries before any skips. Verify every expected vehicle, including duplicates of the same model. Repeat with HotExport off. A readiness warning or unexpected skip is a reason to quit without saving.
-2. **Old items.** Use a car exported by Apocars 0.9.12 with a linked bumper, hood and doors. Check each item in place, detached, and on the ground. Spawn the custom part by ID. Test two different vanilla bumpers on the same configured mount. Each should use the custom appearance and recover its original appearance when detached. Test an exact donor opt-out separately.
+2. **Old items.** Use a car exported by Apocars 0.10.1 with a linked bumper, hood and doors. Check each item in place, detached, and on the ground. Spawn the custom part by ID. Test two different vanilla bumpers on the same configured mount. Each should use the custom appearance and recover its original appearance when detached. Test an exact donor opt-out separately.
 3. **Driver.** Use a centred seat with no pivot, then an explicitly offset pivot. Check camera orbit and zoom, first-person eyes, entering and exiting, arm pose and pedal motion. Open and close a removable panel.
 4. **Hot export.** Park with an engine, wheels, attached door and nested cargo. Export a part and the car, then export twice while seated. Exit, wait a few seconds and check for duplicate items, lost cargo, stale collision and changed fuel. If a populated mount was removed, restore it and export again before saving.
 5. **Permanent panels.** Test both leaves of a [cargo door pair](FIXED_DOORS.md). Check the wrench, collision, clearance and reopening after reload. A permanent panel has no separate item to spawn.
@@ -34,7 +34,7 @@ Confirm that all mounts are bound and look for `applied Fit_A_doorFL` on an occu
 
 1. Close the game and back up the entire save folder. Use a disposable save or a copy.
 2. Run `bash build.sh "/path/to/Apocalypter"` in this source directory with the .NET SDK and Python 3 available. This installs the plugin in `BepInEx/plugins/Apocars` and creates the release ZIPs in `dist`.
-3. Check that the BepInEx log reports SUKA (Apocars fork) 0.9.9. For detailed diagnostics set `VerboseLog = true` under `[General]` in `BepInEx/config/com.apocalypter.apocars.cfg` before launch.
+3. Check that the BepInEx log reports SUKA (Apocars fork) 0.10.4. For detailed diagnostics set `VerboseLog = true` under `[General]` in `BepInEx/config/com.apocalypter.apocars.cfg` before launch.
 4. Look for an `ES3 prefab vehicle/...` line with a nonzero reference count for each car. Existing vehicles loaded by the shared plugin need no re-export. Separate standalone car DLLs containing an older runtime must be rebuilt with the newly packaged add-on to include this fix.
 
 ## Retest with newly fitted items
@@ -46,7 +46,7 @@ Confirm that all mounts are bound and look for `applied Fit_A_doorFL` on an occu
 
 Older saves without the new mappings may require refitting surviving items and saving again. This build cannot recover an item already absent from the save.
 
-## Missing car test for 0.9.9
+## Missing car test for 0.10.4
 
 1. Close the game. Back up the entire save folder and use a copy that still contains all test cars. Keep Apocars/Apocars.dll installed.
 2. Move only the test vehicle folders outside BepInEx. Leave the other cars in place. A renamed folder under plugins may still be discovered.

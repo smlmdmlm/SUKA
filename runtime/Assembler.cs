@@ -153,9 +153,21 @@ namespace Apocars
                 // doors, hoods and trunk lids hang by their hinge edge and open the right way, whatever is fitted
                 var fit = Hinges.FromSpec(a.TryGetValue("fit", out var f) ? f : true, kind);
                 if (fit != null) go.AddComponent<HingeSlot>().Use(fit);
+                if (Plugin.HingeTargets.Value && (kind == "door" || kind == "hood" || kind == "trunk"))
+                    go.AddComponent<HingeTarget>();
             }
 
             rb.Apply();
+            // The snapshot's connectedAnchor is in the donor car's coordinates.
+            // Rebase just this joint, retaining the native spring and gearChange FSM.
+            foreach (var pair in hingeOf)
+                if (Json.Str(pair.Key, "kind") == "gearlever")
+                {
+                    var joint = pair.Value.GetComponent<HingeJoint>();
+                    if (joint == null || joint.connectedBody == null || joint.connectedBody.transform != car) continue;
+                    joint.autoConfigureConnectedAnchor = false;
+                    joint.connectedAnchor = car.InverseTransformPoint(pair.Value.TransformPoint(joint.anchor));
+                }
             foreach (var pair in hingeOf)
                 if (Json.Str(pair.Key, "fitted_node") != null || Json.Arr(pair.Key, "variants") != null)
                     FittedModel.Prepare(pair.Value, pair.Key, markers[Json.Str(pair.Key, "node")].Origin, glb, holder, res.Problems);

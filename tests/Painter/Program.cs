@@ -53,6 +53,10 @@ class PainterRegression
             var editor = bridge.GetField("ModelsOn", flags).GetValue(null);
             editor.GetType().GetProperty("Value").SetValue(editor, true);
             Check((bool)Setting("ModelsOn") && File.ReadAllText(cfgPath).Contains("EnableGlbEditor = true"), "manual editor opt-in");
+            var helper = plugin.GetType("CarRecolorizator.Models", true).GetMethod("IsHelper", BindingFlags.NonPublic | BindingFlags.Static);
+            bool Marked(string name) => (bool)helper.Invoke(null, new object[] {name});
+            Check(Marked("collider_exhaust") && Marked("COLLIDER_box.001") &&
+                  !Marked("exhaust") && !Marked("my_collider_mesh") && !Marked("Cube"), "only named collision helpers");
             var store = plugin.GetType("CarRecolorizator.Store", true);
             var path = (string)store.GetProperty("FilePath").GetValue(null);
             Check(path == Path.Combine(temp.FullName, "CarRecolorizator.txt"), "paint store isolation");
@@ -67,6 +71,12 @@ class PainterRegression
             var records = Load();
             Check(records.Count == 1, "original 1.1.2 record load");
             var record = records[0];
+            var fallback = store.GetMethod("LegacyCandidate",BindingFlags.Static|BindingFlags.NonPublic);
+            bool Legacy(object row) => (bool)fallback.Invoke(null,new object[]{row});
+            Check(!Legacy(record), "known car ID cannot transfer via model or proximity");
+            Check(Legacy(Activator.CreateInstance(record.GetType())), "anonymous legacy record supported");
+            var decor = (IList)record.GetType().GetField("decor").GetValue(record);
+            Check((bool)decor[0].GetType().GetField("mirror").GetValue(decor[0]), "decoration mirror flag restored");
             record.GetType().GetField("key").SetValue(record, "es3:272");
             Check(Save(records) && File.ReadAllText(path) == data.Replace("es3:271", "es3:272"),
                   "paint, skin, model size, pose and decoration round trip");
@@ -85,12 +95,36 @@ class PainterRegression
             File.WriteAllText(path, bad);
             var recovered = Load();
             var carKey = recovered[0].GetType().GetField("key");
+            carKey.SetValue(recovered[0], null);
+            Check(!Legacy(recovered[0]), "alias prevents fallback even without primary ID");
             carKey.SetValue(recovered[0], "es3:800");
             Check(Save(recovered) && File.ReadAllText(path) == bad, "damaged paint file is not overwritten");
             var again = Load();
             Check(again.Count == 1 && (string)carKey.GetValue(again[0]) == "es3:800", "recovery file survives restart");
             Check(File.ReadAllText(Path.Combine(temp.FullName, "CarRecolorizator.recovered.txt")) ==
                 data.Replace("es3:271", "es3:800"), "preserve valid paint, decoration and GLB pose");
+            // The garage codec is independent of the painter's active file / recovery state.
+            var writeGarage = store.GetMethod("WriteGarageRecord",flags);
+            var readGarage = store.GetMethod("ReadGarageRecord",flags);
+            string packed = (string)writeGarage.Invoke(null, new object[]{again[0]});
+            Check(!packed.Contains("es3:") && packed.Contains("stance\t") && packed.Contains("decor\t") &&
+                packed.Contains("pose\t") && packed.Contains("skin\t") && packed.Contains("model\t"),
+                "portable garage look contains approved styling but no previous save IDs");
+            var unpacked = readGarage.Invoke(null,new object[]{packed});
+            Check((string)writeGarage.Invoke(null,new object[]{unpacked})==packed, "garage look round trip");
+            foreach (var broken in new [] {packed + packed, packed + "alias\tes3:123\n",
+                packed.Replace("test/red.png","https://example.test/skin.png"),
+                packed.Replace("bumpers/manual.glb","../outside.glb"),
+                packed.Replace("decorations/mirror.glb",@"..\outside.glb"),
+                packed.Replace("exhausts/model0.glb","C:/outside.glb")})
+            {
+                try { readGarage.Invoke(null,new object[]{broken}); throw new Exception("accepted unsafe look"); }
+                catch (TargetInvocationException e) when (e.InnerException is InvalidDataException) {}
+            }
+            Check(Save(again) && File.ReadAllText(path)==bad, "rejected garage imports leave recovery target intact");
+            var exact = again[0].GetType().GetField("exactOnly", privateInstance);
+            exact.SetValue(again[0],true);
+            Check(Save(again) && (bool)exact.GetValue(Load()[0]),"parked paint uses ID-only restoration");
             object bank = again[0].GetType().GetField("poses", privateInstance).GetValue(again[0]);
             var type = bank.GetType();
             var pack = (string)type.GetMethod("Export",privateInstance).Invoke(bank,new object[]{temp.FullName, "carrier"});

@@ -129,8 +129,9 @@ namespace Apocars
             }
         }
 
-        private static object Value(string s, ref int p)
+        private static object Value(string s, ref int p, int depth=0)
         {
+            if (depth > 256) throw new FormatException("JSON nesting too deep.");
             Ws(s, ref p);
             if (p >= s.Length) throw new FormatException("JSON: unexpected end");
             char c = s[p];
@@ -146,7 +147,7 @@ namespace Apocars
                     string k = String(s, ref p);
                     Ws(s, ref p);
                     if (s[p++] != ':') throw new FormatException($"JSON: ':' expected at {p - 1}");
-                    o[k] = Value(s, ref p);
+                    o[k] = Value(s, ref p, depth+1);
                     Ws(s, ref p);
                     char e = s[p++];
                     if (e == '}') return o;
@@ -161,7 +162,7 @@ namespace Apocars
                 if (s[p] == ']') { p++; return a; }
                 while (true)
                 {
-                    a.Add(Value(s, ref p));
+                    a.Add(Value(s, ref p, depth+1));
                     Ws(s, ref p);
                     char e = s[p++];
                     if (e == ']') return a;

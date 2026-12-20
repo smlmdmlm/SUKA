@@ -59,7 +59,7 @@ namespace Apocars
         }
 
         /// The box around the meshes a part shows, in the part's own space; null when it shows none.
-        public static Bounds? Measure(Transform part)
+        public static Bounds? Measure(Transform part, bool shown = false)
         {
             var toPart = part.worldToLocalMatrix;
             var overlay = part.Find(FittedModel.FrameName);
@@ -67,7 +67,12 @@ namespace Apocars
             var max = Vector3.negativeInfinity;
             foreach (var r in part.GetComponentsInChildren<MeshRenderer>(false))
             {
-                if (overlay != null && r.transform.IsChildOf(overlay)) continue;
+                // A painter replacement must never enlarge the interaction solid.
+                // Measure the native donor behind it, not the manual visual.
+                if (r.name == "mm_model") continue;
+                if (shown ? r.forceRenderingOff && r.transform.Find("mm_model") == null :
+                    overlay != null && r.transform.IsChildOf(overlay)) continue;
+                if (shown && r.GetComponentInParent<Rigidbody>() != part.GetComponentInParent<Rigidbody>()) continue;
                 var mesh = r.enabled ? r.GetComponent<MeshFilter>()?.sharedMesh : null;
                 if (mesh == null) continue;
                 var m = toPart * r.transform.localToWorldMatrix;

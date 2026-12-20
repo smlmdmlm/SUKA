@@ -37,7 +37,7 @@ The bumper stays removable in all three modes. Its stock colliders remain under 
 4. Clear the Test preview with **X**. Fine-tune the fitted group or its children. The marker controls the hinge. Keep the group directly under the marker. **Unbind model** leaves the group in the scene outside the exported vehicle. The same happens when deleting the attachment point.
 5. Use **Hot export** or **Build mod**. The player just fits the matching item. There is no separate part file to install or in-game configuration to export.
 
-Apply the same workflow per seat, hood, trunk, wheel or other supported item hinge. The wheel marker is the resting centre. The visible assembly follows the game's wheel hub. Match tire radius adapts the game controller to the custom wheel. See [Wheels and brakes](#wheels-and-brakes) for setup. Gear lever fitted presets are disabled. Fixed controls and lift kits retain their existing workflow.
+Apply the same workflow per seat, hood, trunk, wheel or other supported item hinge. The wheel marker is the resting centre. The visible assembly follows the game's wheel hub. Match tire radius adapts the game controller to the custom wheel. See [Wheels and brakes](#wheels-and-brakes) for setup. Gear lever presets use the moving socket. Fixed controls and lift kits retain their existing workflow.
 
 ## Wheels and brakes
 
@@ -45,7 +45,7 @@ Under **Properties → Brakes** set **Max brake torque (Nm)** per wheel. Zero ke
 
 Under **Attachment points → Wheels** fit one rim and tire at a wheel point, choose a donor, then click **Link to empty wheel points**. Wheel points must already exist. Edit linked geometry in Edit Mode. The Blender preview turns the opposite side outward. Each point retains independent steering, power and suspension. **Match tire radius** reads the larger diameter across the local Y/Z plane, including scale and modifiers. Keep the axle along local X. The runtime changes the rolling radius while the matching item is fitted. This affects ground contact, wheel speed and rotational inertia. Tire width and grip stay with the donor. Disable this option to retain stock wheel physics. **Reverse rim face** adds an optional half-turn in game for a mesh authored backwards.
 
-Fitted gear lever visuals and collision helpers are disabled for this release. Vanilla gear lever points and gameplay remain. Old Blender projects retain their stored custom lever groups for later editing. Existing vehicle Lua files without these new fields keep their brake and wheel settings.
+Select the custom lever mesh at its resting position and use **Fit selected model** on the shift point. Select the corresponding vanilla donor, then export again. The mesh follows the installed item inside the moving joint. Keep the handle near the donor grip. Custom lever collision helpers are ignored to protect the game’s shift controls.
 
 ## Position exhaust smoke
 

@@ -52,6 +52,7 @@ namespace Apocars
                 template.AddComponent<AttachmentTrace>();
             Plugin.Log.LogInfo($"ES3 prefab {key}: {es3.prefabId}, {es3.localRefs.Count} local references");
             Templates[key] = template;
+            SpawnerBridge.Changed();
             AddToManagers(es3);
         }
 
@@ -60,7 +61,8 @@ namespace Apocars
         {
             var es3 = template != null ? template.GetComponent<ES3Prefab>() : null;
             if (es3 == null) return;
-            foreach (var mgr in Object.FindObjectsOfType<ES3ReferenceMgrBase>()) mgr.prefabs.Remove(es3);
+            SpawnerBridge.Changed();
+            foreach (var mgr in Managers()) mgr.prefabs.Remove(es3);
             foreach (var kv in new List<KeyValuePair<string, GameObject>>(Templates)) if (kv.Value == template) Templates.Remove(kv.Key);
         }
 
@@ -89,18 +91,30 @@ namespace Apocars
 
         public static void AddToManagers(ES3Prefab es3)
         {
-            foreach (var mgr in Object.FindObjectsOfType<ES3ReferenceMgrBase>())
+            foreach (var mgr in Managers())
                 try { mgr.AddPrefab(es3); } catch (Exception e) { Plugin.Log.LogWarning("Easy Save manager: " + e.Message); }
         }
 
         /// Scene loads bring new Easy Save managers: every template goes into them too.
-        public static void Reregister()
+        private static IEnumerable<ES3ReferenceMgrBase> Managers()
         {
-            var managers = Object.FindObjectsOfType<ES3ReferenceMgrBase>();
-            foreach (var t in Templates.Values)
-                if (t != null && t.GetComponent<ES3Prefab>() is ES3Prefab es3)
-                    foreach (var mgr in managers)
-                        try { mgr.AddPrefab(es3); } catch (Exception e) { Plugin.Log.LogWarning("Easy Save manager: " + e.Message); }
+            foreach (var mgr in Resources.FindObjectsOfTypeAll<ES3ReferenceMgrBase>())
+            {
+                if (mgr == null || mgr.prefabs == null) continue;
+                var scene = mgr.gameObject.scene;
+                if (scene.IsValid() && scene.isLoaded) yield return mgr;
+            }
+        }
+
+        public static bool Reregister()
+        {
+            bool changed = false;
+            foreach (var mgr in Managers())
+                foreach (var t in Templates.Values)
+                    if (t != null && t.GetComponent<ES3Prefab>() is ES3Prefab es3)
+                        try { changed |= mgr.AddPrefab(es3); }
+                        catch (Exception e) { Plugin.Log.LogWarning("Easy Save manager: " + e.Message); }
+            return changed;
         }
 
         /// A copy of a template in front of the player, on the ground.

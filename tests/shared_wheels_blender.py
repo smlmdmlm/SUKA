@@ -51,7 +51,6 @@ def test(folder):
         assert facing.x*w.obj.location.x>0
     # Ensure an old stored shifter assembly cannot escape onto the fixed body.
     gi,gear=next((i,x) for i,x in enumerate(s.slots) if x.kind=='gearlever')
-    assert bpy.ops.apocars.fit_model(index=gi)=={'CANCELLED'}
     group=bpy.data.objects.new('Fit_old_lever',None)
     ctx.collection.objects.link(group)
     group.parent=gear.obj
@@ -63,7 +62,7 @@ def test(folder):
     gear.donor='gearlever_1'
     assert not export.problems(ctx)[0],export.problems(ctx)
     spec=export.spec(ctx,'heavy.glb')
-    assert 'kind = "gearlever"' in spec and 'donor = "gearlever_1"' not in spec
+    assert 'kind = "gearlever"' in spec and 'donor = "gearlever_1"' in spec
     assert spec.count('wheel_radius = 0.41')==4 and 'brake_torque = 5500' in spec
     wheels[1][1].wheel_size=False
     wheels[1][1].wheel_flip=True
@@ -79,7 +78,7 @@ def test(folder):
     assert (plugins/'Apocars/Apocars.dll').read_bytes()==(build.RUNTIME/'Apocars.dll').read_bytes()
     car=Path(build.asset_dir(folder,s.asset_id))
     doc,_=glbpack._read(str(car/'heavy.glb'))
-    assert not any('LegacyLever' in n['name'] or 'Fit_old_lever' in n['name'] for n in doc['nodes'])
+    assert any('LegacyLever' in n['name'] or 'Fit_old_lever' in n['name'] for n in doc['nodes'])
     nodes={n['name']:n for n in doc['nodes']}
     assert len({doc['nodes'][nodes[w.fitted_root.name]['children'][0]]['mesh'] for _,w in wheels})==1
     with zipfile.ZipFile(plugins/'Hauler.zip') as z:
@@ -87,7 +86,7 @@ def test(folder):
         assert 'Apocars/apocars/heavy/heavy.lua' in z.namelist()
         assert {k for k in z.namelist() if k.endswith('.dll')}=={'Apocars/Apocars.dll','Apocars/MoonSharp.Interpreter.dll'}
         assert not any('other' in k or 'standalone' in k for k in z.namelist())
-    print('Shared wheel, stock lever, brake export and package tests passed')
+    print('Shared wheel, fitted lever, brake export and package tests passed')
 
 
 apocars.register()

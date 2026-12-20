@@ -150,11 +150,7 @@ def objects_to_export(context, children=None):
         children = child_index()
     out = []
 
-    skipped = {x.fitted_root for x in S(context).slots if x.kind == "gearlever" and x.fitted_root}
-
     def walk(o):
-        if o in skipped:
-            return
         if o.get(ROLE) in ("preview", "mount", "collision", "preview_camera", "partmesh"):   # exclude previews and legacy detached meshes
             return
         out.append(o)
@@ -276,7 +272,7 @@ def spec(context, model):
             if x.obj is None or x.kind not in game.KIND_NAMES:
                 continue
             e = {"kind": x.kind, "node": x.obj.name}
-            if x.fitted_root and x.kind != "gearlever":
+            if x.fitted_root:
                 e.update(fit_entry(context, x, x, boxes))
                 if x.variants:
                     variants = [entry(fit_entry(context, x, model, boxes)) for model in x.variants if model.fitted_root]

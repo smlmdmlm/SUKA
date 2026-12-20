@@ -90,7 +90,7 @@ namespace Apocars
     {
         internal sealed class Variant : DonorGroup { internal string model; }
         private Variant selected;
-        internal bool wheel, seat, hinged, bumper;
+        internal bool wheel, seat, hinged, bumper, lever;
         internal float nextCheck = 2;
         internal void CheckBumperTargets(GameObject item)
         {
@@ -124,6 +124,17 @@ class FittedBindingTests
 
     static void Main(string[] args)
     {
+        var joint = new GameObject("hinge_gearlever_Joint");
+        var lever = joint.AddComponent<FittedModel>();
+        lever.lever = true;
+        lever.variants = new[] { new FittedModel.Variant { model="Shift", donors=new[] { "gearlever_1" } } };
+        new GameObject("gearlever_1", joint) { tag="vehPart" };
+        Check(lever.Pick() == null, "must wait for nested socket");
+        var socket = new GameObject("hinge_gearlever", joint);
+        new GameObject("gearlever_1(Clone)99", socket) { tag="vehPart" };
+        Check(lever.Pick() == "Shift", "gear socket donor");
+        socket.transform.children.Clear();
+        Check(lever.Pick() == null, "lever removed");
         var entries = args.Length == 0 ? new[] {
             "hinge_wheel_FL|wheel_2|Fit_wheel|wheel_2(Clone)1",
             "hinge_seat_driver|duke_seat_front|Fit_seat|duke_seat_front(Clone)2",

@@ -8,6 +8,8 @@ namespace Apocars
     // The chosen variant, overlays and stock renderer state belong to each copy.
     public sealed partial class FittedModel
     {
+        // The shift joint is a direct vehicle child, but its socket owns the item.
+        private Transform Socket => lever ? transform.Find("hinge_gearlever") : transform;
         public string vehicleId;
         [NonSerialized] internal Variant[] variants;
 
@@ -31,6 +33,7 @@ namespace Apocars
             bumper = source.bumper;
             wheel = source.wheel;
             seat = source.seat;
+            lever = source.lever;
             hinged = source.hinged;
             variants = source.variants;
             return true;
@@ -79,7 +82,8 @@ namespace Apocars
         private Transform FindPart()
         {
             if (!BindTemplate()) { Trace("waiting for template rules"); return null; }
-            var hinge = transform;
+            var hinge = Socket;
+            if (hinge == null) return null;
             string unmatched = null;
             for (int i = 0, count = hinge.childCount; i < count; i++)
             {

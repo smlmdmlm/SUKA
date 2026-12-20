@@ -24,12 +24,12 @@ namespace Apocars
         /// What Easy Save prefab ids are made from: the same in the lib and every mod built from it, so a car saved with
         /// one loads with the other.
         public const string PrefabSalt = "com.apocalypter.apocars";
-        public const string Version = "0.9.9";
+        public const string Version = "0.10.4";
         private const string ApocasetterGuid = "com.denis.apocalypter.apocasetter";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> DumpVanilla;
-        internal static ConfigEntry<bool> VerboseLog;
+        internal static ConfigEntry<bool> VerboseLog, HingeTargets;
         internal static ConfigEntry<string> RebuildVanilla;
         internal static ConfigEntry<string> SpawnAsset;
         internal static ConfigEntry<bool> HotExport;
@@ -42,6 +42,8 @@ namespace Apocars
             Library.OnlyFolder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Info.Location) ?? "", Library.FolderName);
 #endif
             Config.Bind("General", "Apocasetter", true, "Show in the Apocasetter Mods menu.");
+            HingeTargets = Config.Bind("General", "HingeTargets", true,
+                "Fit a broad interaction box to removable doors, hoods and trunks on SUKA cars. Restart after changing.");
             VerboseLog = Config.Bind("General", "VerboseLog", false, "Extra detail in the log.");
             DumpVanilla = Config.Bind("Tools", "DumpVanilla", false,
                 "In a loaded game: writes every vanilla vehicle and car part, with all their components and FSMs, to BepInEx/Apocars-vanilla. Switches itself off when done.");
@@ -56,6 +58,7 @@ namespace Apocars
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, m) =>
             {
                 try { Library.EnsureBuilt(sceneChanged: true); } catch (Exception e) { Log.LogError("Building assets failed: " + e); }
+                SpawnerBridge.Changed();
                 Garage.Reregister();
             };
 
@@ -73,6 +76,8 @@ namespace Apocars
             go.hideFlags = HideFlags.HideAndDontSave;
             Host = go.AddComponent<Runner>();
 #if !STANDALONE
+            try { GarageSave.Patch(new HarmonyLib.Harmony(Info.Metadata.GUID + ".garage")); }
+            catch (Exception e) { Log.LogError("Virtual garage storage unavailable: " + e); }
             try { CarRecolorizator.Plugin.Start(go, Config, Log); }
             catch (Exception e) { Log.LogError("Could not start the integrated painter: " + e); }
 #endif
@@ -86,6 +91,7 @@ namespace Apocars
         internal class Runner : MonoBehaviour
         {
             private float _next, _nextBuild;
+            private void Start() => SpawnerBridge.Install();
 
             private void Update()
             {
@@ -93,6 +99,9 @@ namespace Apocars
                 if (Time.unscaledTime >= _nextBuild)
                 {
                     _nextBuild = Time.unscaledTime + 1f;
+#if !STANDALONE
+                    HeldPartContacts.Discover();
+#endif
                     try { Library.EnsureBuilt(); }
                     catch (Exception e)
                     {
@@ -101,6 +110,7 @@ namespace Apocars
                     }
                 }
                 try { Library.Tick(); } catch (Exception e) { Log.LogError("Hot export: " + e); }
+                SpawnerBridge.Tick();
                 if (Time.unscaledTime < _next) return;
                 _next = Time.unscaledTime + 0.5f;
                 if (!string.IsNullOrEmpty(RebuildVanilla.Value))

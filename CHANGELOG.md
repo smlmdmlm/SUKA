@@ -1,5 +1,55 @@
 # SUKA release notes
 
+## 0.10.4 · Blender 0.12.4 · 2026-12-20
+
+- Initialize garage parts on the installed layer and correct stale installed state when a part moves directly to Hand. Leave grip physics and PhysicsLock cargo under game control. Skip redundant native mount actions.
+- Temporarily ignore solid contacts between carried vehicle parts and nearby vehicle bodies, including outside garage use. Preserve interaction triggers and ground collisions. Keep fitted solids with no stock counterpart off the wheel ground layers.
+- Verify each recorded part at activation and report capture and retrieval counts with verbose logging. Older slots remain readable. Parts absent from the source record cannot be reconstructed.
+- Blender changes only update its bundled runtime.
+
+## 0.10.3 · Blender 0.12.3 · 2026-12-20
+
+- On a failed garage detach, restore the loose item layer, correct stale mounted tags and run native CheckTag before falling back to rigidbody repair.
+- Finish reattachment on a known socket even when the item was temporarily hidden. Cancel pending repairs on another parent change.
+- Verbose logging includes parent, tag, layer, CheckTag state and body status. The bundled Blender runtime is updated. Garage slot data is unchanged.
+
+## 0.10.2 · Blender 0.12.2 · 2026-12-20
+
+- Accept dedicated sockets for the 13 vanilla forced induction parts during garage storage and retrieval.
+- Preserve the original part body through initialization and check loose parts after detachment. Refresh the installed part on reattachment.
+- No slot format changes. The Blender package only updates the bundled runtime.
+
+## 0.10.1 · Blender 0.12.1 · 2026-12-20
+
+- Measure garage clearance from local collider shapes and ignore invalid or distant bounds. Read back vehicle records with an explicit codec and report individual validation errors before removal.
+- Require an exact or historical save ID for identified paint records. Limit legacy recovery to vehicles present at save load.
+- Keep the 0.10.0 spawner integration. The Blender package only updates the bundled runtime.
+
+## 0.10.0 · Blender 0.12.0 · 2026-12-20
+
+- Add an optional virtual garage. F8 opens 20 survival slots with names and preview images. Enable creative mode separately for reusable preset files.
+- Keep the vehicle assembly, local painter settings and supported meters. Unload cargo first and use a test save. See [Virtual garage](VIRTUAL_GARAGE.md).
+- Replace the five-second spawner registration check with scene and catalog events. Keep registration on template creation and invalidate the catalog after changes. Reduce idle refit and file watcher allocations.
+- Blender bundles the updated runtime. Existing models need no re-export.
+
+## 0.9.12 · Blender 0.11.14 · 2026-12-20
+
+- Supply registered vehicle and part templates to Apocaspawner 2.0.10 even when no copies exist in the world.
+- Refresh the catalog after builds, scene changes and hot exports. Repair missing ES3 registrations in loaded scenes, including inactive managers.
+- Keep existing IDs and save formats. The Blender package bundles the updated runtime.
+
+## 0.9.11 · Blender 0.11.13 · 2026-12-20
+
+- Remove automatic collision generation from ordinary manual GLB parts. Only embedded collider_ helper meshes add contact shapes.
+- Preserve the wheel and seat exceptions. Keep manual visuals out of hinge target measurements.
+- Verify the existing decoration mirror setting survives a save round trip.
+
+## 0.9.10 · Blender 0.11.12 · 2026-12-20
+
+- Give removable doors, hoods and trunks a moving interaction target on SUKA cars.
+- Add contact boxes to manual part models. Keep seat, wheel and shift behaviour separate.
+- Fit custom lever visuals to the installed donor inside the vanilla shift joint and rebase its anchor. Re-export lever projects with the new add-on.
+
 ## 0.9.9 · Blender 0.11.11 · 2026-12-19
 
 - Centre painter sliders after numeric edits, including GLB moves, rotations and fractional sizes.

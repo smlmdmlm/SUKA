@@ -35,6 +35,7 @@ namespace CarRecolorizator
 
     public class CarRec
     {
+        internal bool exactOnly; // Garage history may reconnect by save ID only.
         internal List<string> previousIds = new List<string>();
         internal AxleStance stance;
         internal Placements poses = new Placements();
@@ -52,8 +53,10 @@ namespace CarRecolorizator
 ///   mat  <material name or @part path>  <flat 0|1>
     ///   opacity <0..1> | skin <path or link> [<texture property>] | model <glb path> <old turn bits> <size> <rx> <ry> <rz> <px> <py> <pz> <game mesh name> [fileScale] | col <prop> <r> <g> <b> <a> | flt <prop> <v> | vec <prop> <x> <y> <z> <w>
     ///   (every line after "mat" belongs to that mat)
-    internal static class Store
+    internal static partial class Store
     {
+        internal static bool LegacyCandidate(CarRec row) =>
+            !row.exactOnly && string.IsNullOrEmpty(row.key) && row.previousIds.Count == 0;
         private static string Dir { get { return Paths.ConfigPath; } }
         public static string FilePath { get { return Path.Combine(Dir, "CarRecolorizator.txt"); } }
         private static string LegacyPath { get { return Path.Combine(Dir, "CarPaint.txt"); } }   // the name this mod had before
@@ -64,12 +67,149 @@ namespace CarRecolorizator
         private static string AxleText(Stance s) =>
             "\t" + F(s.lift) + "\t" + F(s.spring) + "\t" + F(s.size) + "\t" + F(s.offset) + "\t" + F(s.camber);
 
-        private static float P(string s) { return float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture); }
+        private static float P(string s)
+        {
+            float value = float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+            if (float.IsNaN(value) || float.IsInfinity(value)) throw new FormatException("Invalid paint value");
+            return value;
+        }
 
         private static string Recovery => Path.Combine(Dir, "CarRecolorizator.recovered.txt");
         private static string destination;
         private static bool readOnly;
         private static string lastSaved;
+        private static void Parse(string text, List<CarRec> cars, out int bad, out List<int> invalid)
+        {
+            CarRec car = null; MatRec mat = null;
+            bad = 0;
+            int lineNumber = 0;
+            invalid = new List<int>();
+            foreach (var raw in text.Split('\n'))
+            {
+                lineNumber++;
+                string line = raw.TrimEnd('\r');
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                int before = bad;
+                var f = line.Split('\t');
+                try
+                {
+                    switch (f[0])
+                    {
+                        case "CarPaint":
+                            if (f.Length < 2 || f[1] != "1") bad++;
+                            break;
+                        case "car":
+                            car = null; mat = null;
+                            car = new CarRec { key = f[1] == "-" ? null : f[1], model = f[2], pos = new Vector3(P(f[3]), P(f[4]), P(f[5])) };
+                            cars.Add(car); mat = null;
+                            break;
+                        case "parked":
+                            if (car == null || car.key == null) bad++;
+                            else car.exactOnly = true;
+                            break;
+                        case "alias":
+                            if (car == null || !f[1].StartsWith("es3:") || !long.TryParse(f[1].Substring(4), out long oldId) || oldId <= 0) bad++;
+                            else if (car.previousIds.Count < 32 && !car.previousIds.Contains(f[1])) car.previousIds.Add(f[1]);
+                            break;
+                        case "stance":
+                            if (car == null || (f.Length != 6 && f.Length != 11)) { bad++; break; }
+                            var front = ParseAxle(f, 1);
+                            var rear = f.Length == 6 ? front : ParseAxle(f, 6);
+                            if (front.Valid && rear.Valid) car.stance = new AxleStance { front=front, rear=rear };
+                            else bad++;
+                            break;
+                        case "pose":
+                            if (car == null || !car.poses.Add(line)) bad++;
+                            break;
+                        case "decor":
+                            if (car == null) { bad++; break; }
+                            car.decor.Add(new DecorRec { path = f[1], px = P(f[2]), py = P(f[3]), pz = P(f[4]), rx = P(f[5]), ry = P(f[6]), rz = P(f[7]), mirror = f.Length > 9 && f[9] == "1", size = f.Length > 8 ? P(f[8]) : 1f });
+                            break;
+                        case "mat":
+                            mat = null;
+                            if (car == null) { bad++; break; }
+                            mat = new MatRec { name = f[1], flat = f[2] == "1" };
+                            if (mat.flat) mat.opacity = 0f;
+                            car.mats.Add(mat);
+                            break;
+                        case "opacity":
+                            if (mat == null) { bad++; break; }
+                            mat.opacity = P(f[1]);
+                            break;
+                        case "skin":
+                            if (mat == null) { bad++; break; }
+                            mat.skin = f[1];
+                            if (f.Length > 2 && f[2].Length > 0) mat.skinProp = f[2];
+                            break;
+                        case "model":
+                            if (mat == null) { bad++; break; }
+                            mat.model = f[1] == "-" ? null : f[1];
+                            mat.modelRot = f.Length > 2 ? int.Parse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture) : 0;
+                            mat.modelScale = f.Length > 3 ? P(f[3]) : 1f;
+                            if (f.Length > 9) { mat.modelRx = P(f[4]); mat.modelRy = P(f[5]); mat.modelRz = P(f[6]); mat.modelPx = P(f[7]); mat.modelPy = P(f[8]); mat.modelPz = P(f[9]); }
+                            if (f.Length > 10 && f[10].Length > 0) mat.modelBase = f[10];
+                            mat.fileScale = f.Length > 11 && f[11] == "raw";
+                            break;
+                        case "col":
+                            if (mat == null) { bad++; break; }
+                            mat.colors.Add(new PropC { n = f[1], r = P(f[2]), g = P(f[3]), b = P(f[4]), a = P(f[5]) });
+                            break;
+                        case "flt":
+                            if (mat == null) { bad++; break; }
+                            mat.floats.Add(new PropF { n = f[1], v = P(f[2]) });
+                            break;
+                        case "vec":
+                            if (mat == null) { bad++; break; }
+                            mat.vecs.Add(new PropV { n = f[1], x = P(f[2]), y = P(f[3]), z = P(f[4]), w = P(f[5]) });
+                            break;
+                        default: bad++; break;
+                    }
+                }
+                catch { bad++; }
+                if (bad != before && invalid.Count < 10) invalid.Add(lineNumber);
+            }
+        }
+
+        private static string Format(IEnumerable<CarRec> cars)
+        {
+            var sb = new StringBuilder("CarPaint\t1\n");
+            foreach (var c in cars)
+            {
+                sb.Append("car\t").Append(c.key ?? "-").Append('\t').Append(c.model).Append('\t')
+                  .Append(F(c.pos.x)).Append('\t').Append(F(c.pos.y)).Append('\t').Append(F(c.pos.z)).Append('\n');
+                if (c.exactOnly) sb.Append("parked\n");
+                foreach (var id in c.previousIds) sb.Append("alias\t").Append(id).Append('\n');
+                if (c.stance.Active)
+                {
+                    sb.Append("stance").Append(AxleText(c.stance.front));
+                    if (!c.stance.front.Equals(c.stance.rear)) sb.Append(AxleText(c.stance.rear));
+                    sb.Append('\n');
+                }
+                foreach (var pose in c.poses.Lines) sb.Append(pose).Append('\n');
+                foreach (var d in c.decor)
+                    sb.Append("decor\t").Append(d.path).Append('\t').Append(F(d.px)).Append('\t').Append(F(d.py)).Append('\t').Append(F(d.pz))
+                      .Append('\t').Append(F(d.rx)).Append('\t').Append(F(d.ry)).Append('\t').Append(F(d.rz)).Append('\t').Append(F(d.size)).Append(d.mirror ? "\t1" : "").Append('\n');
+                foreach (var m in c.mats)
+                {
+                    sb.Append("mat\t").Append(m.name).Append('\t').Append(m.flat ? "1" : "0").Append('\n');
+                    if (!m.flat && m.opacity < 0.995f) sb.Append("opacity\t").Append(F(m.opacity)).Append('\n');
+                    if (m.skin != null) sb.Append("skin\t").Append(m.skin).Append('\t').Append(m.skinProp ?? "").Append('\n');
+                    if (m.model != null)
+                        sb.Append("model\t").Append(m.model).Append('\t').Append(m.modelRot).Append('\t').Append(F(m.modelScale))
+                      .Append('\t').Append(F(m.modelRx)).Append('\t').Append(F(m.modelRy)).Append('\t').Append(F(m.modelRz))
+                      .Append('\t').Append(F(m.modelPx)).Append('\t').Append(F(m.modelPy)).Append('\t').Append(F(m.modelPz))
+                      .Append('\t').Append(m.modelBase ?? "").Append(m.fileScale ? "\traw" : "").Append('\n');
+                    foreach (var k in m.colors)
+                        sb.Append("col\t").Append(k.n).Append('\t').Append(F(k.r)).Append('\t').Append(F(k.g)).Append('\t').Append(F(k.b)).Append('\t').Append(F(k.a)).Append('\n');
+                    foreach (var k in m.floats)
+                        sb.Append("flt\t").Append(k.n).Append('\t').Append(F(k.v)).Append('\n');
+                    foreach (var k in m.vecs)
+                        sb.Append("vec\t").Append(k.n).Append('\t').Append(F(k.x)).Append('\t').Append(F(k.y)).Append('\t').Append(F(k.z)).Append('\t').Append(F(k.w)).Append('\n');
+                }
+            }
+            return sb.ToString();
+        }
+
         public static List<CarRec> Load()
         {
             readOnly = false;
@@ -82,89 +222,7 @@ namespace CarRecolorizator
                 if (!File.Exists(path)) { Plugin.Log.LogInfo("CarRecolorizator: no paint file yet (" + FilePath + ")"); return cars; }
                 string text = File.ReadAllText(path);
                 if (path == destination) lastSaved = text;
-                CarRec car = null; MatRec mat = null;
-                int bad = 0, lineNumber = 0;
-                var invalid = new List<int>();
-                foreach (var raw in text.Split('\n'))
-                {
-                    lineNumber++;
-                    string line = raw.TrimEnd('\r');
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    int before = bad;
-                    var f = line.Split('\t');
-                    try
-                    {
-                        switch (f[0])
-                        {
-                            case "CarPaint":
-                                if (f.Length < 2 || f[1] != "1") bad++;
-                                break;
-                            case "car":
-                                car = null; mat = null;
-                                car = new CarRec { key = f[1] == "-" ? null : f[1], model = f[2], pos = new Vector3(P(f[3]), P(f[4]), P(f[5])) };
-                                cars.Add(car); mat = null;
-                                break;
-                            case "alias":
-                                if (car == null || !f[1].StartsWith("es3:") || !long.TryParse(f[1].Substring(4), out long oldId) || oldId <= 0) bad++;
-                                else if (car.previousIds.Count < 32 && !car.previousIds.Contains(f[1])) car.previousIds.Add(f[1]);
-                                break;
-                            case "stance":
-                                if (car == null || (f.Length != 6 && f.Length != 11)) { bad++; break; }
-                                var front = ParseAxle(f, 1);
-                                var rear = f.Length == 6 ? front : ParseAxle(f, 6);
-                                if (front.Valid && rear.Valid) car.stance = new AxleStance { front=front, rear=rear };
-                                else bad++;
-                                break;
-                            case "pose":
-                                if (car == null || !car.poses.Add(line)) bad++;
-                                break;
-                            case "decor":
-                                if (car == null) { bad++; break; }
-                                car.decor.Add(new DecorRec { path = f[1], px = P(f[2]), py = P(f[3]), pz = P(f[4]), rx = P(f[5]), ry = P(f[6]), rz = P(f[7]), mirror = f.Length > 9 && f[9] == "1", size = f.Length > 8 ? P(f[8]) : 1f });
-                                break;
-                            case "mat":
-                                mat = null;
-                                if (car == null) { bad++; break; }
-                                mat = new MatRec { name = f[1], flat = f[2] == "1" };
-                                if (mat.flat) mat.opacity = 0f;
-                                car.mats.Add(mat);
-                                break;
-                            case "opacity":
-                                if (mat == null) { bad++; break; }
-                                mat.opacity = P(f[1]);
-                                break;
-                            case "skin":
-                                if (mat == null) { bad++; break; }
-                                mat.skin = f[1];
-                                if (f.Length > 2 && f[2].Length > 0) mat.skinProp = f[2];
-                                break;
-                            case "model":
-                                if (mat == null) { bad++; break; }
-                                mat.model = f[1] == "-" ? null : f[1];
-                                mat.modelRot = f.Length > 2 ? int.Parse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture) : 0;
-                                mat.modelScale = f.Length > 3 ? P(f[3]) : 1f;
-                                if (f.Length > 9) { mat.modelRx = P(f[4]); mat.modelRy = P(f[5]); mat.modelRz = P(f[6]); mat.modelPx = P(f[7]); mat.modelPy = P(f[8]); mat.modelPz = P(f[9]); }
-                                if (f.Length > 10 && f[10].Length > 0) mat.modelBase = f[10];
-                                mat.fileScale = f.Length > 11 && f[11] == "raw";
-                                break;
-                            case "col":
-                                if (mat == null) { bad++; break; }
-                                mat.colors.Add(new PropC { n = f[1], r = P(f[2]), g = P(f[3]), b = P(f[4]), a = P(f[5]) });
-                                break;
-                            case "flt":
-                                if (mat == null) { bad++; break; }
-                                mat.floats.Add(new PropF { n = f[1], v = P(f[2]) });
-                                break;
-                            case "vec":
-                                if (mat == null) { bad++; break; }
-                                mat.vecs.Add(new PropV { n = f[1], x = P(f[2]), y = P(f[3]), z = P(f[4]), w = P(f[5]) });
-                                break;
-                            default: bad++; break;
-                        }
-                    }
-                    catch { bad++; }
-                    if (bad != before && invalid.Count < 10) invalid.Add(lineNumber);
-                }
+                Parse(text, cars, out int bad, out var invalid);
                 if (bad != 0)
                 {
                     readOnly = path == Recovery;
@@ -186,41 +244,7 @@ namespace CarRecolorizator
             string path = destination ?? FilePath;
             try
             {
-                var sb = new StringBuilder("CarPaint\t1\n");
-                foreach (var c in cars)
-                {
-                    sb.Append("car\t").Append(c.key ?? "-").Append('\t').Append(c.model).Append('\t')
-                      .Append(F(c.pos.x)).Append('\t').Append(F(c.pos.y)).Append('\t').Append(F(c.pos.z)).Append('\n');
-                    foreach (var id in c.previousIds) sb.Append("alias\t").Append(id).Append('\n');
-                    if (c.stance.Active)
-                    {
-                        sb.Append("stance").Append(AxleText(c.stance.front));
-                        if (!c.stance.front.Equals(c.stance.rear)) sb.Append(AxleText(c.stance.rear));
-                        sb.Append('\n');
-                    }
-                    foreach (var pose in c.poses.Lines) sb.Append(pose).Append('\n');
-                    foreach (var d in c.decor)
-                        sb.Append("decor\t").Append(d.path).Append('\t').Append(F(d.px)).Append('\t').Append(F(d.py)).Append('\t').Append(F(d.pz))
-                          .Append('\t').Append(F(d.rx)).Append('\t').Append(F(d.ry)).Append('\t').Append(F(d.rz)).Append('\t').Append(F(d.size)).Append(d.mirror ? "\t1" : "").Append('\n');
-                    foreach (var m in c.mats)
-                    {
-                        sb.Append("mat\t").Append(m.name).Append('\t').Append(m.flat ? "1" : "0").Append('\n');
-                        if (!m.flat && m.opacity < 0.995f) sb.Append("opacity\t").Append(F(m.opacity)).Append('\n');
-                        if (m.skin != null) sb.Append("skin\t").Append(m.skin).Append('\t').Append(m.skinProp ?? "").Append('\n');
-                        if (m.model != null)
-                            sb.Append("model\t").Append(m.model).Append('\t').Append(m.modelRot).Append('\t').Append(F(m.modelScale))
-                          .Append('\t').Append(F(m.modelRx)).Append('\t').Append(F(m.modelRy)).Append('\t').Append(F(m.modelRz))
-                          .Append('\t').Append(F(m.modelPx)).Append('\t').Append(F(m.modelPy)).Append('\t').Append(F(m.modelPz))
-                          .Append('\t').Append(m.modelBase ?? "").Append(m.fileScale ? "\traw" : "").Append('\n');
-                        foreach (var k in m.colors)
-                            sb.Append("col\t").Append(k.n).Append('\t').Append(F(k.r)).Append('\t').Append(F(k.g)).Append('\t').Append(F(k.b)).Append('\t').Append(F(k.a)).Append('\n');
-                        foreach (var k in m.floats)
-                            sb.Append("flt\t").Append(k.n).Append('\t').Append(F(k.v)).Append('\n');
-                        foreach (var k in m.vecs)
-                            sb.Append("vec\t").Append(k.n).Append('\t').Append(F(k.x)).Append('\t').Append(F(k.y)).Append('\t').Append(F(k.z)).Append('\t').Append(F(k.w)).Append('\n');
-                    }
-                }
-                string text = sb.ToString();
+                string text = Format(cars);
                 if (text == lastSaved || (cars.Count == 0 && lastSaved == null)) return true;
                 string tmp = path + ".tmp";
                 File.WriteAllText(tmp, text);

@@ -1,4 +1,13 @@
-SUKA 0.9.9 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
+SUKA 0.10.4 (Apocars fork) by smlmdmlm for Apocalypter • BepInEx 5 x64 • Unity Mono
+
+VIRTUAL GARAGE • Test on a backup save first
+F8 opens 20 survival slots. Exit and unload the vehicle before parking.
+Cargo and loose items are excluded. Fuel and condition depend on vehicle scripts.
+Save normally after storing or summoning. Retrieve vehicles before uninstalling.
+In BepInEx/config/com.apocalypter.apocars.cfg, under [VirtualGarage], set
+Enabled = false to disable access, or AllowPresetSpawning = true for creative.
+Creative files live in BepInEx/config/SUKA/Presets. Share the numbered JSON
+files with the required assets. Use only presets from trusted authors.
 
 INSTALL
 SUKA replaces the shared Apocars plugin. Overwrite Apocars.dll in place.
@@ -25,10 +34,9 @@ PAINTER RECOVERY
 If unreadable lines are found SUKA leaves the original alone and saves valid
 records and new changes in BepInEx/config/CarRecolorizator.recovered.txt.
 This file takes priority once created. Back it up alongside the original.
-The painter uses current and previous Easy Save IDs, then nearby same-model
-cars. After two scans a single record may match the only car of that model.
-Set RestoreUniqueModel = false in [Painter] if using independent save slots
-with unrelated cars of the same model. Wait a few seconds after loading.
+The painter matches current and historical Easy Save IDs. Legacy records without
+IDs may recover by proximity or unique model only for cars present at save load.
+RestoreUniqueModel applies only to those legacy records.
 
 PLACEMENTS
 With EnableGlbEditor on, pick a GLB, position it and Apply changes (or pay)
@@ -57,7 +65,7 @@ Use Apocasetter or BepInEx/config/com.apocalypter.apocars.cfg.
 [General] VerboseLog enables additional diagnostics.
 Check BepInEx/LogOutput.log and BepInEx/Apocars-<id>.txt for details.
 
-Authors can use Blender add-on 0.11.11 to export new vehicles and convert older
+Authors can use Blender add-on 0.12.4 to export new vehicles and convert older
 packages. Stock parts activate matching fitted models automatically.
 Existing shared vehicle packages do not need to be re-exported.
 Keep published vehicle and part IDs stable. Repackage old mods includes linked
@@ -72,7 +80,7 @@ and choose its items. Repeat for other models. Exact assignments win.
 For example, assign bumper_1 to chrome, bumper_2 to rally and bumper_3 to
 a guard. Add bumper_4 to chrome to make two items use that model.
 
-TESTING 0.9.9
+TESTING 0.10.4
 Test both front and rear bumpers on a backup save. With Any vanilla bumper
 enabled, attach bumper_1 and bumper_2 in turn. Aim at each new bumper, remove
 it and refit it. Repeat with an explicit donor list after hot export. Look for

@@ -231,7 +231,7 @@ namespace Apocars
                 // Wait for two matching polls before replacing a live template. The
                 // exporter writes an entire group of independent part files and the
                 // chassis. Replace parts before the chassis in the same batch.
-                var changed = new List<Asset>();
+                List<Asset> changed = null;
                 foreach (var a in All.Values)
                 {
                     var stamp = StampOf(a);
@@ -244,10 +244,11 @@ namespace Apocars
                         a.Watch.Commit(stamp);
                         continue;
                     }
-                    changed.Add(a);
+                    (changed ??= new List<Asset>()).Add(a);
                 }
-                foreach (var a in changed.OrderBy(a => a.Kind == "vehicle" ? 1 : 0))
-                    Build(a, respawn: a.Template != null);
+                if (changed != null)
+                    foreach (var a in changed.OrderBy(a => a.Kind == "vehicle" ? 1 : 0))
+                        Build(a, respawn: a.Template != null);
             }
             ProcessPending();
         }

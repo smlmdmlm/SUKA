@@ -37,7 +37,7 @@ namespace CarRecolorizator
             public bool fileScale;
         }
 
-        private class Loaded { public Vector3 rootScale; public Mesh mesh; public Material[] mats; }
+        private class Loaded { public Mesh[] helpers; public Vector3 rootScale; public Mesh mesh; public Material[] mats; }
 
         private class Swapped
         {
@@ -53,6 +53,7 @@ namespace CarRecolorizator
             public Transform child;             // shadow only
             public MeshRenderer cmr;
             public MeshFilter cmf;
+            public readonly PackedCollision packed = new PackedCollision();
             public readonly SeatCollision collision = new SeatCollision();
             public bool seat;
         }
@@ -261,8 +262,8 @@ namespace CarRecolorizator
 
         private static Loaded Combine(GameObject model, string rel)
         {
-            var parts = model.GetComponentsInChildren<MeshFilter>(true)
-                .Where(f => f.sharedMesh != null && f.GetComponent<MeshRenderer>() != null).ToList();
+            var nodes = model.GetComponentsInChildren<MeshFilter>(true).Where(f => f.sharedMesh != null).ToArray();
+            var parts = nodes.Where(f => !IsHelper(f.name) && f.GetComponent<MeshRenderer>() != null).ToList();
             if (parts.Count == 0) return null;
 
             var inv = model.transform.worldToLocalMatrix;
@@ -293,7 +294,24 @@ namespace CarRecolorizator
                 foreach (var slot in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_EmissionMap" })
                     if (m.HasProperty(slot) && m.GetTexture(slot) is Texture t) t.hideFlags = HideFlags.DontUnloadUnusedAsset;
             }
-            return new Loaded { rootScale = model.transform.localScale, mesh = combined, mats = mats.ToArray() };
+            // Read helpers even when no material was assigned. Keep their transforms
+            // in the same model space as the visible vertices, outside fit bounds.
+            var helpers = new List<Mesh>();
+            foreach (var f in nodes)
+            {
+                if (!IsHelper(f.name)) continue;
+                var mesh = f.sharedMesh;
+                var matrix = inv * f.transform.localToWorldMatrix;
+                var points = mesh.vertices;
+                for (int i = 0; i < points.Length; ++i) points[i] = matrix.MultiplyPoint3x4(points[i]);
+                var shape = new Mesh { name = f.name, indexFormat = mesh.indexFormat,
+                    hideFlags = HideFlags.DontUnloadUnusedAsset };
+                shape.vertices = points;
+                shape.triangles = mesh.triangles;
+                shape.RecalculateBounds();
+                helpers.Add(shape);
+            }
+            return new Loaded { helpers = helpers.ToArray(), rootScale = model.transform.localScale, mesh = combined, mats = mats.ToArray() };
         }
 
         // ---------- fitting ----------
@@ -377,6 +395,10 @@ namespace CarRecolorizator
                 mesh.SetTriangles(t, sub);
             }
             mesh.RecalculateBounds();
+            if (l.helpers.Length != 0)
+                placements[mesh] = new HelperPose { rotation = q, mirror = mirror,
+                    scale = (sp.fileScale ? l.rootScale : Vector3.one) * s,
+                    offset = vc + move - gc * s };
             if (hasUv) { try { mesh.RecalculateTangents(); } catch { } }
             return mesh;
         }
@@ -400,6 +422,7 @@ namespace CarRecolorizator
             if (old == null || !IsOurs(old)) return;
             foreach (var sw in Tracked.Values) if (sw.current == old) return;
             foreach (var k in Fitted.Where(kv => kv.Value == old).Select(kv => kv.Key).ToList()) Fitted.Remove(k);
+            placements.Remove(old);
             UnityEngine.Object.Destroy(old);
         }
 
@@ -550,7 +573,9 @@ namespace CarRecolorizator
                 if (!SameMats(sw.cmr.sharedMaterials, l.mats)) { sw.cmr.sharedMaterials = l.mats; changed = true; }
                 if (sw.cmr.enabled != mr.enabled) sw.cmr.enabled = mr.enabled;
                 if (sw.child.gameObject.layer != r.gameObject.layer) sw.child.gameObject.layer = r.gameObject.layer;
-                sw.collision.Sync(sw.child, fit, sw.seat || SeatCollision.SeatFile(sp.path), sp.path);
+                bool seat = sw.seat || sp.path.Replace((char)92, '/').StartsWith("seats/", StringComparison.OrdinalIgnoreCase);
+                sw.collision.Sync(sw.child, fit, seat && l.helpers.Length == 0, sp.path);
+                sw.packed.Sync(sw.child, fit, l.helpers, seat);
                 if (!mr.forceRenderingOff) { mr.forceRenderingOff = true; changed = true; }
             }
             sw.current = fit; sw.mats = l.mats;
@@ -605,7 +630,7 @@ namespace CarRecolorizator
                 if (sw.baseMf != null && IsOurs(sw.baseMf.sharedMesh) && sw.orig != null) sw.baseMf.sharedMesh = sw.orig;
                 if (mr != null && sw.origMats != null && SameMats(mr.sharedMaterials, sw.mats)) mr.sharedMaterials = sw.origMats;
             }
-            else if (sw.child != null) UnityEngine.Object.Destroy(sw.child.gameObject);
+            else if (sw.child != null) { sw.child.gameObject.SetActive(false); UnityEngine.Object.Destroy(sw.child.gameObject); }
             sw.current = null;
             Release(worn);
             return true;
@@ -667,7 +692,7 @@ namespace CarRecolorizator
             {
                 var m = Fitted[k];
                 if (m != null && worn.Contains(m)) continue;
-                if (m != null) UnityEngine.Object.Destroy(m);
+                if (m != null) { placements.Remove(m); UnityEngine.Object.Destroy(m); }
                 Fitted.Remove(k);
             }
         }

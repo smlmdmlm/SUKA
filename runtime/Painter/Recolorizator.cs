@@ -145,6 +145,7 @@ namespace CarRecolorizator
             previousModels = Plugin.ModelsOn.Value;
             previousDecor = previousModels && Plugin.DecorOn.Value;
             stored = Store.Load();
+            Apocars.GarageSave.VehicleListLoaded += RememberLoadedCars;
             Skins.Runner = this;
             Skins.Locate();
             if (Plugin.ModelsOn.Value) Models.Locate();
@@ -152,10 +153,11 @@ namespace CarRecolorizator
 
         private void OnApplicationQuit() { SaveAll("quit"); }
         private void OnApplicationPause(bool paused) { if (paused) SaveAll("pause"); }
-        private void OnDisable() { SaveAll("disable"); foreach (var st in states.Values) ReleaseStance(st); }
+        private void OnDisable() { LeaveGarage(); SaveAll("disable"); foreach (var st in states.Values) ReleaseStance(st); }
         private void OnDestroy()
         {
             UnlockView();
+            Apocars.GarageSave.VehicleListLoaded -= RememberLoadedCars;
             Apocars.Library.BeingEdited = null;
             Apocars.Library.OnReplaced = null;
             SaveAll("destroy");
@@ -187,7 +189,16 @@ namespace CarRecolorizator
                 previousDecor = decor;
                 foreach (var c in live.Values.ToList()) Apply(c, true);
             }
-            if (open && car == null && viewLocked) Close();
+            if (inGarage && (!Plugin.GarageOn.Value || garageGeneration != Apocars.GarageSave.Generation ||
+                (creativeBank && !Plugin.CreativeOn.Value))) { Close(); return; }
+            if (inGarage && queuedOperation != null) RunGarageAction();
+            if (open && car == null && viewLocked && !inGarage) Close();
+            if (Plugin.GarageOn.Value && Plugin.GarageKey.Value != KeyCode.None && Input.GetKeyDown(Plugin.GarageKey.Value))
+            {
+                if (inGarage) Close();
+                else { if (!open) Open(garageOnly:true); EnterGarage(false); }
+                return;
+            }
             if (Input.GetKeyDown(Plugin.Hotkey.Value)) { if (open) Close(); else Open(); }
             if (open) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
 
@@ -226,11 +237,28 @@ namespace CarRecolorizator
 
         private static bool SameModel(string a, string b) =>
             string.Equals(Clean(a ?? ""), Clean(b ?? ""), StringComparison.OrdinalIgnoreCase);
+        // Never allow newly spawned cars into the legacy position/model fallback.
+        // Keep references (not just instance IDs, which Unity can reuse).
+        private readonly Dictionary<int, VehicleController> loadedCars = new Dictionary<int, VehicleController>();
+        private int loadedGeneration = -1;
+        private void RememberLoadedCars()
+        {
+            loadedCars.Clear();
+            uniqueCandidates.Clear();
+            loadedGeneration = Apocars.GarageSave.Generation;
+            if (!stored.Any(Store.LegacyCandidate)) return;
+            foreach (var v in FindObjectsOfType<VehicleController>())
+                if (v != null) loadedCars[v.GetInstanceID()] = v;
+        }
+
         private readonly HashSet<int> uniqueCandidates = new HashSet<int>();
 
+        private readonly List<int> sweepIds = new List<int>();
         private void Sweep()
         {
-            foreach (int id in live.Keys.ToList())
+            sweepIds.Clear();
+            sweepIds.AddRange(live.Keys);
+            foreach (int id in sweepIds)
             {
                 var vc = live[id];
                 var st = states[id];
@@ -258,10 +286,10 @@ namespace CarRecolorizator
             Fade.Prune();
             Models.Prune();
             if (stored.Count > 0 && bindTick++ % 3 == 0) BindStored();
-            if (open && car != null && Plugin.ShowPartList.Value) Gather(car);
+            if (open && !inGarage && car != null && Plugin.ShowPartList.Value) Gather(car);
         }
 
-        /// Gives saved paint back to cars that have no paint yet: same Easy Save id first, else the same model standing where it was.
+        // Rows with known IDs can only be claimed using those IDs or their recorded history.
         private void BindStored()
         {
             var all = FindObjectsOfType<VehicleController>().Where(v => v != null).ToList();
@@ -290,13 +318,16 @@ namespace CarRecolorizator
                 free.Remove(v);
             }
 
+            // Exact IDs and aliases above remain valid for late-loading vehicles.
+            free.RemoveAll(v => loadedGeneration != Apocars.GarageSave.Generation ||
+                !loadedCars.TryGetValue(v.GetInstanceID(), out var saved) || !ReferenceEquals(saved, v));
             while (stored.Count > 0 && free.Count > 0)
             {
                 CarRec bestR = null; VehicleController bestV = null; float bestD = 6f;
                 foreach (var r in stored)
                     foreach (var v in free)
                     {
-                        if (!SameModel(Model(v), r.model)) continue;
+                        if (!Store.LegacyCandidate(r) || !SameModel(Model(v), r.model)) continue;
                         float d = Vector3.Distance(v.transform.position, r.pos);
                         if (d < bestD) { bestD = d; bestR = r; bestV = v; }
                     }
@@ -314,12 +345,12 @@ namespace CarRecolorizator
             {
                 string name = Model(v);
                 if (all.Count(x => SameModel(Model(x), name)) != 1) continue;
-                var records = stored.Where(x => SameModel(x.model, name)).Take(2).ToArray();
+                var records = stored.Where(x => Store.LegacyCandidate(x) && SameModel(x.model, name)).Take(2).ToArray();
                 if (records.Length != 1) continue;
                 int id = v.GetInstanceID();
                 seen.Add(id);
                 if (!uniqueCandidates.Contains(id)) continue;
-                Bind(v, records[0], "unique model after save ID change");
+                Bind(v, records[0], "legacy record without ID");
                 stored.Remove(records[0]);
                 free.Remove(v);
             }
@@ -327,11 +358,11 @@ namespace CarRecolorizator
             uniqueCandidates.UnionWith(seen);
 
             // still waiting: say what is there, so a mismatch can be seen in the log
-            if (stored.Count > 0 && waitLogs < 5 && Now >= nextWaitLog)
+            if (waitLogs < 5 && Now >= nextWaitLog && stored.Any(r => !r.exactOnly))
             {
                 waitLogs++;
                 nextWaitLog = Now + 30f;
-                Plugin.Log.LogInfo("CarRecolorizator: waiting for saved car(s): " + string.Join(", ", stored.Select(r => r.model + " " + (r.key ?? "-") + " at " + r.pos.ToString("0")).ToArray())
+                Plugin.Log.LogInfo("CarRecolorizator: waiting for saved car(s): " + string.Join(", ", stored.Where(r => !r.exactOnly).Select(r => r.model + " " + (r.key ?? "-") + " at " + r.pos.ToString("0")).ToArray())
                     + " | cars here: " + string.Join(", ", free.Take(8).Select(v => Model(v) + " " + (Store.Es3Key(v.gameObject) ?? "-") + " at " + v.transform.position.ToString("0")).ToArray()));
             }
         }
@@ -840,8 +871,9 @@ namespace CarRecolorizator
 
         // ---------- window ----------
 
-        private void Open()
+        private void Open(bool garageOnly = false)
         {
+            if (garageOnly) car = null;
             car = FindCar();
             open = true;
             pending.Clear();
@@ -852,7 +884,7 @@ namespace CarRecolorizator
             menu = 0; menuScroll = Vector2.zero;
             decorSel = 0; decorFolder = null; decorScroll = Vector2.zero;
             sizeW = Theme.WinW; sizeH = Theme.WinH; resizing = false;
-            if (car == null) return;
+            if (car == null || garageOnly) return;
             Skins.Locate();
             if (Plugin.ModelsOn.Value) Models.Locate();
             if (Plugin.ModelsOn.Value) packPoses.ReadPacks(Models.Root, Model(car));
@@ -893,6 +925,7 @@ namespace CarRecolorizator
 
         private void Close()
         {
+            LeaveGarage();
             editing = null;
             open = false;
             foreach (var p in pending.ToList()) Revert(p);       // unpaid previews are undone
@@ -988,7 +1021,7 @@ namespace CarRecolorizator
                 sizeW = Mathf.Clamp(sizeW, 380f, Mathf.Max(380f, Screen.width - 20f));
                 sizeH = Mathf.Clamp(sizeH, 300f, Mathf.Max(300f, Screen.height - 20f));
 
-                win = GUILayout.Window(77311, win, Draw, "SUKA Paint  (" + Plugin.Hotkey.Value + ")", GUILayout.Width(sizeW), GUILayout.Height(sizeH));
+                win = GUILayout.Window(77311, win, Draw, inGarage ? "SUKA   /   Virtual garage" : "SUKA Paint  (" + Plugin.Hotkey.Value + ")", GUILayout.Width(sizeW), GUILayout.Height(sizeH));
 
                 // keep the title bar within reach
                 win.x = Mathf.Clamp(win.x, 0f, Mathf.Max(0f, Screen.width - 100f));
@@ -1088,8 +1121,10 @@ namespace CarRecolorizator
 
         private void Draw(int _)
         {
+            if (inGarage) { DrawGarage(); FrameEnd(); return; }
             if (car == null)
             {
+                if (Plugin.GarageOn.Value && GUILayout.Button("Virtual garage")) EnterGarage(false);
                 GUILayout.Label("No car found nearby. Get in or next to one and reopen.");
                 if (GUILayout.Button("Close")) Close();
                 FrameEnd();
@@ -1126,6 +1161,7 @@ namespace CarRecolorizator
                     if (canModel && GUILayout.Button("Change model")) newMenu = 2;
                 }
                 if (GUILayout.Button("Stance")) newMenu = 5;
+                if (Plugin.GarageOn.Value && GUILayout.Button("Virtual garage")) EnterGarage(false);
                 if (Plugin.DecorOn.Value && Plugin.ModelsOn.Value)
                 {
                     GUILayout.Space(4);

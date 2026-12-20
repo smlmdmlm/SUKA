@@ -25,7 +25,7 @@ namespace Apocars
             public bool followLamp, authoredPose;
         }
 
-        public bool wheel, seat, hinged, bumper;
+        public bool wheel, seat, hinged, bumper, lever;
         private Variant selected;
         private string donor => part != null ? part.name : name;
         private ExhaustSmoke smoke;
@@ -37,6 +37,7 @@ namespace Apocars
             bumper = kind == "bumper";
             wheel = kind == "wheel";
             seat = kind == "seat";
+            lever = kind == "gearlever";
             hinged = kind == "door" || kind == "hood" || kind == "trunk";
             nextCheck = 0f;
         }
@@ -133,15 +134,6 @@ namespace Apocars
                 return null;
             }
 
-            // Preserve the stock shift joint, renderer, colliders and FSMs. Also
-            // discard legacy fitted geometry before the chassis is constructed.
-            if (kind == "gearlever")
-            {
-                ClaimBranch(root);
-                if (Plugin.VerboseLog.Value) Plugin.Log.LogInfo($"{key}: custom gear lever disabled, using stock");
-                return null;
-            }
-
             // Keep the hierarchy in the vehicle GLB but outside both the body and
             // the cloned car. The preview is authored at the closed hinge / resting hub.
             var group = root.Object;
@@ -164,7 +156,7 @@ namespace Apocars
                 }
                 var renderer = mf.GetComponent<MeshRenderer>();
                 if (renderer != null) Object.DestroyImmediate(renderer);
-                try { AddShape(mf); helpers++; }
+                try { if (kind != "gearlever") { AddShape(mf); helpers++; } }
                 catch (Exception ex) { problems.Add($"{key}/{mf.name}: {ex.Message}"); }
                 Object.DestroyImmediate(mf);
             }
@@ -245,7 +237,7 @@ namespace Apocars
             return false;
         }
 
-        private static void AddShape(MeshFilter mf)
+        internal static void AddShape(MeshFilter mf)
         {
             var mesh = mf.sharedMesh;
             var vertices = mesh.vertices;
@@ -330,7 +322,7 @@ namespace Apocars
 
             foreach (var c in t.GetComponents<Collider>())
             {
-                if (c == null || c.isTrigger || (t == host && c is SphereCollider)) continue;
+                if (HingeTarget.Owns(c) || c == null || c.isTrigger || (t == host && c is SphereCollider)) continue;
                 if (Plugin.VerboseLog.Value && instance == null)
                     Plugin.Log.LogInfo($"{donor}: stock {c.GetType().Name} on {t.name}, layer {t.gameObject.layer}, enabled {c.enabled}");
                 if (c is BoxCollider || c is MeshCollider || c is CapsuleCollider || c is SphereCollider)
@@ -342,7 +334,7 @@ namespace Apocars
         private void SyncDoorSolids()
         {
             if (!hinged || helpers == null || helpers.Length == 0 || part == null ||
-                part.parent != transform || !part.CompareTag("vehPart") || instance == null) return;
+                part.parent != Socket || !part.CompareTag("vehPart") || instance == null) return;
             foreach (var c in candidates)
             {
                 if (c == null || !c.enabled || c.isTrigger || !c.transform.IsChildOf(host)) continue;
@@ -355,7 +347,7 @@ namespace Apocars
         private void FixedUpdate()
         {
             if (hinged && candidates.Count != 0) SyncDoorSolids();
-            if (wheel && controller != null && instance != null && part != null && part.parent == transform)
+            if (wheel && controller != null && instance != null && part != null && part.parent == Socket)
                 SyncWheel();
         }
 
@@ -407,6 +399,11 @@ namespace Apocars
                 if (bumper) FitBumperTargets(host.gameObject, shapes);
                 else if (originals.Count == 0)
                 {
+                    // Mesh render layers can be in the wheel ground mask. Never
+                    // let orphan fitted solids act as ground for their own car.
+                    foreach (var shape in shapes)
+                        if (!shape.isTrigger && (shape.gameObject.layer == 0 || shape.gameObject.layer == 14))
+                            shape.gameObject.layer = 8;
                     Plugin.Log.LogWarning($"{donor}: adding fitted collision without a local vanilla solid to replace");
                     if (hinged && Plugin.VerboseLog.Value)
                         foreach (var c in host.GetComponentsInChildren<Collider>(true))
@@ -454,7 +451,7 @@ namespace Apocars
             if (wheel) inv *= CarRecolorizator.StanceWheel.ScaleFor(host);
             // The authored frame follows the pivot even if a game FSM or HingeSlot
             // moves the donor. Keep the donor itself intact for interaction and saving.
-            var offset = wheel ? Vector3.zero : selected.authoredPose ? host.InverseTransformPoint(transform.position)
+            var offset = wheel ? Vector3.zero : selected.authoredPose ? host.InverseTransformPoint(Socket.position)
                 : Vector3.Scale(Quaternion.Inverse(part.localRotation) * (-part.localPosition), inv);
             var t = instance.transform;
             if (t.localScale != inv) t.localScale = inv;
@@ -528,7 +525,7 @@ namespace Apocars
 
         private void OnTransformChildrenChanged()
         {
-            if (part != null && part.parent != transform) Restore();
+            if (part != null && part.parent != Socket) Restore();
             nextCheck = 0f;
         }
 
@@ -539,7 +536,7 @@ namespace Apocars
             // A destroyed Unity wrapper still needs to reach Restore below.
             float now = Time.unscaledTime;
             if (ReferenceEquals(instance, null) && hidden.Count == 0 && now < nextCheck) return;
-            if (instance != null && part != null && host != null && part.parent == transform &&
+            if (instance != null && part != null && host != null && part.parent == Socket &&
                 part.CompareTag("vehPart"))
             {
                 // Keep the pivot on the marker as a door swings or a hinge repositions the part.

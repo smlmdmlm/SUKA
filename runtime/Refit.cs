@@ -17,9 +17,10 @@ namespace Apocars
             float now = Time.time;
             // Group a car and its parts in the same pass, even when individual
             // Start callbacks were spread over several frames of a save load.
-            var ready = new List<GameObject>();
+            List<GameObject> ready = null;
             foreach (var job in Refits)
-                if (job.Key == null || job.Value <= now) ready.Add(job.Key);
+                if (job.Key == null || job.Value <= now) (ready ??= new List<GameObject>()).Add(job.Key);
+            if (ready == null) return;
             var done = new HashSet<GameObject>();
             foreach (var go in ready)
             {
@@ -31,7 +32,7 @@ namespace Apocars
                     {
                         if (!go.CompareTag("vehPart") || go.transform.parent == null) continue;
                         var owner = go.GetComponentInParent<VehicleController>();
-                        if (owner != null && Refits.ContainsKey(owner.gameObject)) continue;
+                        if (owner == null || Refits.ContainsKey(owner.gameObject)) continue;
                     }
                     if (car)
                     {
@@ -58,6 +59,8 @@ namespace Apocars
                         if (f == null || f.FsmName != "CheckTag" || !f.CompareTag("vehPart") ||
                             f.Fsm == null || f.Fsm.GetState("vehPart") == null || !done.Add(f.gameObject)) continue;
                         Refits.Remove(f.gameObject);
+                        if (f.GetComponent<GaragePartPhysics>() != null &&
+                            f.Fsm.ActiveStateName == "vehPart" && f.GetComponent<Rigidbody>() == null) continue;
                         try { f.Fsm.SetState("vehPart"); fitted++; }
                         catch (Exception ex) { Plugin.Log.LogWarning($"Refit '{f.name}': {ex.Message}"); }
                     }

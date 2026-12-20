@@ -14,12 +14,13 @@ namespace CarRecolorizator
         internal static ManualLogSource Log;
 
         internal static ConfigEntry<bool> UniqueRestore;
-        internal static ConfigEntry<KeyCode> Hotkey;
+        internal static ConfigEntry<KeyCode> Hotkey, GarageKey;
+        internal static ConfigEntry<bool> GarageOn, CreativeOn;
         internal static ConfigEntry<bool> CostOn, ShowPartList, SkinsOn, WebOn, ExactAim, OpacityOn, Experimental, ModelsOn, Scanner, ApplyButton, DecorOn, FreezeView;
         internal static ConfigEntry<int> CostAmount;
         internal static ConfigEntry<string> MoneyVar, ModelFlip, ThemeName, FontName;
         internal static ConfigEntry<int> FontSize, WinW, WinH, WindowOpacity;
-        internal static ConfigEntry<bool> SeatCollisions;
+        internal static ConfigEntry<bool> SeatCollisions, PartCollisions;
         internal static ConfigEntry<int> SeatLayer;
 
         internal const string StandaloneGuid = "local.apocalypter.carrecolorizator";
@@ -52,8 +53,13 @@ namespace CarRecolorizator
 
         internal static void Bind(ConfigFile Config)
         {
+            GarageOn = Config.Bind("VirtualGarage", "Enabled", true,
+                "Show the virtual garage. Existing survival slots are preserved with the save while disabled.");
+            CreativeOn = Config.Bind("VirtualGarage", "AllowPresetSpawning", false,
+                "Enable a separate bank of reusable, shareable vehicle presets. Allows unlimited copies.");
+            GarageKey = Config.Bind("VirtualGarage", "Hotkey", KeyCode.F8, "Open the garage directly, or None for button only.");
             UniqueRestore = Config.Bind("Painter", "RestoreUniqueModel", true,
-                "After two scans, restore a lone matching model if its ID and position changed. Disable for different saves with unrelated cars of the same model.");
+                "Legacy paint without any saved ID only. Match a single vehicle present at save load. Never applies to fresh spawns.");
             Hotkey = Config.Bind("Painter", "Hotkey", KeyCode.PageUp,
                 "The key that opens and closes the recolor window. Aim the crosshair at a part of a car first. Change it if another mod uses the same key.");
 
@@ -98,6 +104,8 @@ namespace CarRecolorizator
 
             ModelsOn = Config.Bind("Painter", "EnableGlbEditor", false,
                 "Enable manual GLB replacements and decoration editing in the paint window. Off hides stored manual models without deleting them. Paint and mod-authored parts work in either mode.");
+            PartCollisions = Config.Bind("Painter.Features", "PartCollisions", true,
+                "Use only collider_ meshes packed in manual GLB parts. Wheels and shift joints keep their own physics.");
             SeatCollisions = Config.Bind("Painter.Features", "SeatCollisions", true,
                 "Add solid boxes to custom seats. Keeps game interaction triggers in place.");
             SeatLayer = Config.Bind("Painter.Features", "SeatCollisionLayer", 0,

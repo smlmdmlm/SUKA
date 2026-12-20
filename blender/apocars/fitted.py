@@ -64,8 +64,6 @@ def validate(context, s, exported, children=None):
     reserved.update(x.obj for x in s.solids)
     from . import meshparts
     for slot in s.slots:
-        if slot.kind == "gearlever":
-            continue
         if slot.variants and (slot.fixed or slot.part_mesh or not slot.fitted_root):
             errors.append(f"{slot.kind}: alternate models need a removable fitted base model")
         pid = game.part_id(slot.kind)
@@ -179,7 +177,7 @@ class APOCARS_OT_fit_model(bpy.types.Operator):
             return {'FINISHED'}
         if self.add_variant != bool(slot.fitted_root) or slot.fixed:
             return {'CANCELLED'}
-        if slot.kind == "gearlever" or slot.part_mesh or not slot.obj or context.mode != 'OBJECT':
+        if slot.part_mesh or not slot.obj or context.mode != 'OBJECT':
             return {'CANCELLED'}
         selected = set(context.selected_objects) - {slot.obj}
         group = selected.union(*(set(o.children_recursive) for o in selected))
@@ -393,13 +391,6 @@ class APOCARS_OT_link_wheels(bpy.types.Operator):
 
 
 def draw(col, slot, index, children=None):
-    if slot.kind == 'gearlever':
-        if slot.obj:
-            col.label(text="Stock gear lever only", icon='INFO')
-        if slot.fitted_root:
-            op = col.operator("apocars.fit_model", text="Unbind stored model")
-            op.index, op.clear = index, True
-        return
     if not slot.fitted_root and slot.variants:
         col.label(text="Base group missing", icon='ERROR')
         for i, model in enumerate(slot.variants):
@@ -471,6 +462,9 @@ def draw_model(b, slot, model, index, variant, children):
     if slot.preview and not slot.fixed and not any_bumper(model) and not slot.variants:
         if slot.preview != model.donor and not any(slot.preview == d.donor for d in model.donors):
             b.label(text="Testing a different part", icon='INFO')
+    if slot.kind == "gearlever":
+        b.label(text="Uses the vanilla shift joint and grip", icon='INFO')
+        return
     op = b.operator("apocars.fit_box", text="Add box", icon='MESH_CUBE')
     op.index, op.variant = index, variant
     for o in nodes(model, children):
